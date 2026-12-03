@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/options"
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -178,6 +179,22 @@ func (a *App) startup(ctx context.Context) {
 	// Fire-and-forget: refreshing the OS login entry may spawn launchctl on
 	// macOS; keep it off the startup path so the window appears promptly.
 	go a.svc.ReconcileAutostart()
+
+	// Subscriptions: refresh stale ones now, then check hourly. Each one's own
+	// interval (provider header or 24h) decides whether it is actually fetched.
+	go func() {
+		a.svc.RefreshStale(time.Now())
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-t.C:
+				a.svc.RefreshStale(now)
+			}
+		}
+	}()
 
 	// Tray: show window, toggle connection, quit. Subscribe to connection
 	// state so the toggle label stays in sync (fires once immediately).
@@ -398,6 +415,20 @@ func (a *App) AddServer(link string) error {
 		return err
 	}
 	return svc.AddServer(link)
+}
+func (a *App) RefreshSubscription(id string) error {
+	svc, err := a.service()
+	if err != nil {
+		return err
+	}
+	return svc.RefreshSubscription(id)
+}
+func (a *App) RemoveSubscription(id string) error {
+	svc, err := a.service()
+	if err != nil {
+		return err
+	}
+	return svc.RemoveSubscription(id)
 }
 func (a *App) RemoveServer(index int) error {
 	svc, err := a.service()
