@@ -177,6 +177,16 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
 .connection-copy h1 { margin: 0; font-size: 1.72rem; letter-spacing: -.04em; }
 .connection-copy p { margin: 7px 0 18px; color: var(--muted); font-size: .82rem; }
 .server-pick { width: min(100%, 390px); margin-top: auto; position: relative; z-index: 1; }
+.clip-banner { width: 100%; margin-top: 14px; padding: 11px 13px; display: flex; align-items: center; gap: 11px; border-radius: 13px; border: 1px solid rgba(101,169,255,.32); background: rgba(101,169,255,.09); position: relative; z-index: 2; }
+.clip-icon { width: 19px; height: 19px; flex: none; fill: none; stroke: var(--blue); stroke-width: 2; stroke-linecap: round; }
+.clip-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.clip-copy strong { color: var(--text); font-size: .78rem; }
+.clip-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .66rem; }
+.clip-copy small.is-error { color: var(--error); white-space: normal; }
+.clip-banner .button { min-height: 34px; padding: 6px 12px; font-size: .72rem; }
+.quick-add { width: min(100%, 460px); margin-top: auto; display: flex; flex-direction: column; gap: 9px; position: relative; z-index: 1; }
+.quick-add .field-label { margin: 0 2px; }
+.quick-paste { align-self: center; border-style: dashed; }
 .field-label { display: block; margin: 0 0 7px 2px; color: var(--muted); font-size: .72rem; font-weight: 700; }
 
 .session-summary { border-radius: var(--radius-lg); padding: 12px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
@@ -366,6 +376,8 @@ body.is-loading .connection-card, body.is-loading .session-summary { opacity: .7
   .summary-item { flex-direction: row; align-items: center; }
   .section-header { align-items: center; }
   .input-action { grid-template-columns: 1fr; }
+  .clip-banner { flex-wrap: wrap; }
+  .clip-copy { flex-basis: calc(100% - 30px); }
   .setting-row { align-items: flex-start; flex-direction: column; }
   .select-wrap.compact { width: 100%; }
   .server-item { align-items: flex-start; flex-wrap: wrap; }

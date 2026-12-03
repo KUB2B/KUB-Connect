@@ -57,6 +57,13 @@
                 <span id="status-badge" class="status-badge connecting"><span class="status-dot"></span><span id="status-badge-text">Загрузка</span></span>
               </div>
 
+              <div id="clip-banner" class="clip-banner hidden" role="status" aria-live="polite">
+                <svg class="clip-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg>
+                <span class="clip-copy"><strong id="clip-title"></strong><small id="clip-detail"></small></span>
+                <button id="clip-add" class="button button-accent" type="button">Добавить</button>
+                <button id="clip-dismiss" class="button" type="button">Не сейчас</button>
+              </div>
+
               <div class="power-stage">
                 <span class="power-orbit" aria-hidden="true"></span>
                 <button id="power-btn" class="power disconnected" type="button" aria-label="Подключиться" aria-describedby="status-description">
@@ -77,7 +84,17 @@
                 <p id="status-description">Получаем состояние подключения</p>
               </div>
 
-              <label class="server-pick" for="server-select">
+              <form id="quick-add" class="quick-add hidden">
+                <label class="field-label" for="quick-input">Добавьте первый сервер — ссылку vless:// или URL подписки</label>
+                <div class="input-action">
+                  <input id="quick-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="vless://… или https://…" aria-describedby="quick-error" />
+                  <button id="quick-add-btn" class="button button-accent" type="submit">Добавить</button>
+                </div>
+                <button id="quick-paste" class="button quick-paste" type="button">Вставить из буфера</button>
+                <p id="quick-error" class="field-error" role="alert" aria-live="assertive"></p>
+              </form>
+
+              <label id="server-pick" class="server-pick" for="server-select">
                 <span class="field-label">Сервер</span>
                 <span class="select-wrap"><select id="server-select" disabled><option>Загружаем серверы…</option></select></span>
               </label>

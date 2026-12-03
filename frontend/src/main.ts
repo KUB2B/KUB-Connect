@@ -19,7 +19,7 @@ import {
   UpdateProfile,
   UpdateSettings,
 } from "../wailsjs/go/main/App";
-import { BrowserOpenURL, EventsOn } from "../wailsjs/runtime";
+import { BrowserOpenURL, ClipboardGetText, EventsOn } from "../wailsjs/runtime";
 
 type Profile = {
   full: boolean;
@@ -188,12 +188,71 @@ let onboardingShown = false;
 function maybeShowOnboarding(state: State) {
   if (state.servers.length !== 0 || onboardingShown) return;
   onboardingShown = true;
-  setTab("settings");
-  $("section-servers").setAttribute("open", "");
-  const input = $<HTMLInputElement>("link-input");
-  input.focus();
-  input.classList.add("onboard-hint");
-  input.addEventListener("input", () => input.classList.remove("onboard-hint"), { once: true });
+  // First run: add right on the home screen (quick-add form), no trip to Settings.
+  $<HTMLInputElement>("quick-input").focus();
+}
+
+// --- Clipboard offer -------------------------------------------------------
+// When the window gains focus and the clipboard holds a share link or a
+// subscription URL that isn't added yet, offer to add it in one click.
+
+type ClipCandidate = { link: string; title: string; detail: string };
+
+const CLIP_SEEN_KEY = "kub.clipSeen";
+let clipCandidate: ClipCandidate | null = null;
+
+// Only a hash is stored: the link itself may carry a subscription token.
+function clipHash(text: string): string {
+  let h = 0x811c9dc5; // FNV-1a 32
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16);
+}
+
+function clipSeen(): string[] {
+  try { return JSON.parse(localStorage.getItem(CLIP_SEEN_KEY) || "[]"); } catch { return []; }
+}
+
+function markClipSeen(link: string) {
+  const seen = [...clipSeen().filter((h) => h !== clipHash(link)), clipHash(link)].slice(-50);
+  localStorage.setItem(CLIP_SEEN_KEY, JSON.stringify(seen));
+}
+
+function parseClip(text: string, state: State): ClipCandidate | null {
+  const link = text.trim();
+  if (!link || /\s/.test(link) || link.length > 4096) return null;
+  if (clipSeen().includes(clipHash(link))) return null;
+  let url: URL;
+  try { url = new URL(link); } catch { return null; }
+  if (url.protocol === "vless:") {
+    const port = Number(url.port) || 443;
+    if (state.servers.some((s) => s.host === url.hostname && s.port === port)) return null;
+    const name = decodeURIComponent(url.hash.slice(1));
+    return { link, title: "В буфере ссылка на сервер — добавить?", detail: [name, `${url.hostname}:${port}`].filter(Boolean).join(" · ") };
+  }
+  // ponytail: "sub" in the URL is a heuristic (Marzban/3x-ui use /sub/…); a
+  // panel on a custom path won't be offered — it can still be pasted by hand.
+  if ((url.protocol === "https:" || url.protocol === "http:") && /sub/i.test(url.hostname + url.pathname)) {
+    if ((state.subscriptions ?? []).some((s) => s.host === url.hostname)) return null;
+    return { link, title: "В буфере подписка — добавить?", detail: `${url.hostname} · ссылка скрыта, в ней ваш токен` };
+  }
+  return null;
+}
+
+function renderClipBanner() {
+  $("clip-banner").classList.toggle("hidden", !clipCandidate);
+  if (!clipCandidate) return;
+  $("clip-title").textContent = clipCandidate.title;
+  const detail = $("clip-detail");
+  detail.textContent = clipCandidate.detail;
+  detail.classList.remove("is-error");
+}
+
+async function checkClipboard() {
+  if (!current) return;
+  let text = "";
+  try { text = await ClipboardGetText(); } catch { return; }
+  clipCandidate = current ? parseClip(text, current) : null;
+  renderClipBanner();
 }
 
 const pingResults = new Map<string, { text: string; className: string }>();
@@ -528,6 +587,8 @@ function render(state: State) {
   $("app-version").textContent = state.caps.version ? `Версия ${state.caps.version}` : "";
   document.body.classList.remove("is-loading");
   maybeShowOnboarding(state);
+  $("quick-add").classList.toggle("hidden", state.servers.length > 0);
+  $("server-pick").classList.toggle("hidden", state.servers.length === 0);
 }
 
 async function refresh() {
@@ -881,6 +942,62 @@ function wire() {
     }
   });
 
+  window.addEventListener("focus", () => void checkClipboard());
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) void checkClipboard(); });
+
+  $<HTMLButtonElement>("clip-add").addEventListener("click", (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    const candidate = clipCandidate;
+    if (!candidate) return;
+    void withBusy(button, async () => {
+      try {
+        await AddServer(candidate.link);
+        markClipSeen(candidate.link);
+        clipCandidate = null;
+        renderClipBanner();
+      } catch (error) {
+        const detail = $("clip-detail");
+        detail.textContent = errorText(error);
+        detail.classList.add("is-error");
+      }
+    });
+  });
+  $<HTMLButtonElement>("clip-dismiss").addEventListener("click", () => {
+    if (clipCandidate) markClipSeen(clipCandidate.link);
+    clipCandidate = null;
+    renderClipBanner();
+  });
+
+  $<HTMLFormElement>("quick-add").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = $<HTMLInputElement>("quick-input");
+    const link = input.value.trim();
+    if (!link) {
+      setError($("quick-error"), "Вставьте ссылку vless:// или URL подписки", 0);
+      input.focus();
+      return;
+    }
+    void withBusy($<HTMLButtonElement>("quick-add-btn"), async () => {
+      try {
+        await AddServer(link);
+        input.value = "";
+        setError($("quick-error"), "");
+        if (clipCandidate?.link === link) { markClipSeen(link); clipCandidate = null; renderClipBanner(); }
+      } catch (error) {
+        setError($("quick-error"), errorText(error), 0);
+      }
+    });
+  });
+  $<HTMLButtonElement>("quick-paste").addEventListener("click", async () => {
+    const input = $<HTMLInputElement>("quick-input");
+    try {
+      input.value = (await ClipboardGetText()).trim();
+    } catch {
+      setError($("quick-error"), "Не удалось прочитать буфер обмена — вставьте вручную (Ctrl+V)", 0);
+    }
+    input.focus();
+  });
+
   $<HTMLFormElement>("add-server-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const input = $<HTMLInputElement>("link-input");
@@ -1110,5 +1227,5 @@ async function checkUpdate() {
 
 document.addEventListener("DOMContentLoaded", () => {
   wire();
-  void Promise.allSettled([refresh(), loadInitialLogs(), loadPresets(), checkUpdate()]);
+  void Promise.allSettled([refresh().then(checkClipboard), loadInitialLogs(), loadPresets(), checkUpdate()]);
 });
