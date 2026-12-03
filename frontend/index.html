@@ -87,7 +87,12 @@
             <aside class="session-summary" aria-label="Параметры текущей сессии">
               <div class="summary-item">
                 <span class="summary-icon" aria-hidden="true">↗</span>
-                <span><small>Перехват</small><strong id="home-mode">—</strong></span>
+                <span><small>Перехват</small>
+                  <span class="segmented" role="group" aria-label="Режим перехвата">
+                    <button type="button" data-home-mode="proxy" aria-pressed="false">Proxy</button>
+                    <button type="button" data-home-mode="tun" aria-pressed="false">TUN</button>
+                  </span>
+                  <strong id="home-mode">—</strong></span>
               </div>
               <div class="summary-item">
                 <span class="summary-icon" aria-hidden="true">◇</span>

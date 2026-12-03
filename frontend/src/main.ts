@@ -517,7 +517,11 @@ function render(state: State) {
   $("autostart-row").classList.toggle("hidden", !state.caps.autostartSupported);
   $<HTMLSelectElement>("loglevel-select").value = state.settings.logLevel || "warning";
 
-  $("home-mode").textContent = modeSelect.value === "tun" ? "TUN · вся система" : "Proxy · SOCKS5";
+  $("home-mode").textContent = modeSelect.value === "tun" ? "Весь трафик системы" : "Системный SOCKS5";
+  document.querySelectorAll<HTMLButtonElement>("[data-home-mode]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.homeMode === modeSelect.value));
+    if (button.dataset.homeMode === "tun") button.hidden = !state.caps.tunSupported;
+  });
   $("home-routing").textContent = state.profile.full ? "Весь трафик" : "Только выбранное";
   const platform = ({ windows: "Windows", linux: "Linux", darwin: "macOS" } as Record<string, string>)[state.caps.os] ?? state.caps.os;
   $("home-platform").textContent = `${platform}${state.caps.elevated ? " · Admin" : ""}`;
@@ -946,6 +950,40 @@ function wire() {
     const saved = await commitSettings(next);
     select.disabled = false;
     if (saved && next.mode === "tun" && current.caps.tunSupported && !current.caps.elevated) openElevation(false);
+  });
+
+  // Home-screen capture switch. Settings only take effect on connect, so a live
+  // session is restarted to apply it right away. Routing stays in Settings on
+  // purpose: the default whitelist (Telegram) is the app's main use case.
+  const reconnectIfLive = async () => {
+    if (current?.conn !== "connected") return;
+    try {
+      await Disconnect();
+      await Connect();
+    } catch (error) {
+      showGlobalError(`Не удалось переподключиться: ${errorText(error)}`);
+    }
+  };
+  const lockSwitches = (locked: boolean) => {
+    document.querySelectorAll<HTMLButtonElement>("[data-home-mode]").forEach((b) => { b.disabled = locked; });
+  };
+  document.querySelectorAll<HTMLButtonElement>("[data-home-mode]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (!current || current.settings.mode === button.dataset.homeMode) return;
+      const next = cloneSettings(current.settings);
+      next.mode = button.dataset.homeMode!;
+      lockSwitches(true);
+      try {
+        if (!(await commitSettings(next))) return;
+        if (next.mode === "tun" && current.caps.tunSupported && !current.caps.elevated) {
+          openElevation(false); // TUN needs admin; the elevated restart takes over
+          return;
+        }
+        await reconnectIfLive();
+      } finally {
+        lockSwitches(false);
+      }
+    });
   });
 
   const wireSettingCheckbox = (id: string, key: keyof Pick<Settings, "killSwitch" | "mux" | "autoStart" | "autoConnect">) => {
