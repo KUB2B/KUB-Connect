@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/zki/vless-client/internal/routing"
 	"github.com/zki/vless-client/internal/vless"
@@ -191,5 +192,45 @@ func TestLoadMigratesWhatsAppOnce(t *testing.T) {
 	}
 	if got := s.Profile.ProxyPresets; len(got) != 1 || got[0] != "youtube" {
 		t.Errorf("ProxyPresets = %v, want [youtube] (migration must not repeat)", got)
+	}
+}
+
+func TestLoadLegacyWithoutSubscriptions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	legacy := `{"servers":[{"Name":"a","Host":"h","Port":443,"UUID":"u","Security":"tls","Network":"tcp"}],"activeServer":0}`
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if st.Subscriptions != nil {
+		t.Fatalf("Subscriptions = %v, want nil", st.Subscriptions)
+	}
+	if len(st.Servers) != 1 || st.Servers[0].SubID != "" {
+		t.Fatalf("servers = %+v", st.Servers)
+	}
+}
+
+func TestSaveLoadSubscriptionRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	at := time.Date(2026, 12, 3, 9, 14, 0, 0, time.UTC)
+	in := DefaultState()
+	in.Subscriptions = []*Subscription{{ID: "abc", URL: "https://s/x", Name: "S", UpdatedAt: at, Skipped: 2, Total: 100, Expire: 7, IntervalHours: 12}}
+	in.Servers = []*vless.ServerConfig{{Name: "a", Host: "h", Port: 443, UUID: "u", Security: vless.SecurityTLS, Network: vless.NetworkTCP, SubID: "abc"}}
+	if err := Save(path, in); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := out.Subscriptions[0]
+	if got.ID != "abc" || got.URL != "https://s/x" || !got.UpdatedAt.Equal(at) || got.Skipped != 2 || got.Total != 100 || got.Expire != 7 || got.IntervalHours != 12 {
+		t.Fatalf("subscription = %+v", got)
+	}
+	if out.Servers[0].SubID != "abc" {
+		t.Fatalf("SubID = %q", out.Servers[0].SubID)
 	}
 }

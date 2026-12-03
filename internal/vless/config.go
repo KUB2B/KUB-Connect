@@ -44,4 +44,8 @@ type ServerConfig struct {
 
 	// grpc
 	ServiceName string
+
+	// SubID is the owning store.Subscription ID; "" = added by hand.
+	// ponytail: storage metadata on the parser type; move into a wrapper when a second protocol lands.
+	SubID string `json:",omitempty"`
 }

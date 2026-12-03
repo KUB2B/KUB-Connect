@@ -59,12 +59,30 @@ type Settings struct {
 	LogLevel string `json:"logLevel"`
 }
 
+// Subscription is a provider subscription URL whose servers are kept in
+// State.Servers tagged with SubID == ID.
+type Subscription struct {
+	ID        string    `json:"id"`
+	URL       string    `json:"url"` // carries the access token: never log or show it whole
+	Name      string    `json:"name"`
+	UpdatedAt time.Time `json:"updatedAt"` // last SUCCESSFUL refresh
+	LastError string    `json:"lastError"`
+	Skipped   int       `json:"skipped"` // unsupported links in the last refresh
+	Upload    int64     `json:"upload"`
+	Download  int64     `json:"download"`
+	Total     int64     `json:"total"`
+	Expire    int64     `json:"expire"`
+	// IntervalHours is the provider's profile-update-interval; 0 = default.
+	IntervalHours int `json:"intervalHours"`
+}
+
 // State is the full persisted application state.
 type State struct {
-	Servers      []*vless.ServerConfig `json:"servers"`
-	ActiveServer int                   `json:"activeServer"`
-	Profile      routing.Profile       `json:"profile"`
-	Settings     Settings              `json:"settings"`
+	Servers       []*vless.ServerConfig `json:"servers"`
+	Subscriptions []*Subscription       `json:"subscriptions"`
+	ActiveServer  int                   `json:"activeServer"`
+	Profile       routing.Profile       `json:"profile"`
+	Settings      Settings              `json:"settings"`
 	// PendingConnect is a one-shot intent set before an elevated restart so the
 	// new instance auto-connects once, regardless of the AutoConnect setting.
 	// Cleared after it is consumed on startup.
