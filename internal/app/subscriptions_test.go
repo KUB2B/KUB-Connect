@@ -257,3 +257,21 @@ func TestSnapshotHidesSubscriptionToken(t *testing.T) {
 		t.Fatalf("token leaked: %+v", s)
 	}
 }
+
+func TestRefreshPrefersExactMatchForActive(t *testing.T) {
+	svc, _, _, _ := testDeps(t)
+	// Same Host+Port+UUID, different SNI/name: panels emit such variants.
+	v1 := "vless://a831381d-6324-4d53-ad4f-8cda48b30811@a.example.com:443?security=tls&sni=one.com#V1"
+	v2 := "vless://a831381d-6324-4d53-ad4f-8cda48b30811@a.example.com:443?security=tls&sni=two.com#V2"
+	sub := newFakeSub(t, v1, v2)
+	mustAdd(t, svc, sub.url())
+	if err := svc.SetActiveServer(1); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RefreshSubscription(onlySubID(t, svc)); err != nil {
+		t.Fatal(err)
+	}
+	if got := activeName(svc); got != "V2" {
+		t.Fatalf("active = %q, want V2", got)
+	}
+}

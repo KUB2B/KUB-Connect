@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"strings"
 	"time"
 
@@ -191,13 +192,7 @@ func (s *Service) applyLocked(sub *store.Subscription, res *subscription.Result,
 	newActive := active
 	switchActive := false
 	if active != nil && active.SubID == sub.ID {
-		newActive = nil
-		for _, sv := range res.Servers {
-			if sameServer(sv, active) {
-				newActive = sv
-				break
-			}
-		}
+		newActive = matchServer(res.Servers, active)
 		if newActive == nil {
 			newActive = res.Servers[0]
 			switchActive = true
@@ -266,8 +261,25 @@ func indexOf(servers []*vless.ServerConfig, target *vless.ServerConfig) int {
 	return -1
 }
 
-// sameServer matches a server across subscription refreshes; names and
-// transport details may change, the endpoint and identity do not.
-func sameServer(a, b *vless.ServerConfig) bool {
-	return a.Host == b.Host && a.Port == b.Port && a.UUID == b.UUID
+// matchServer finds target in a refreshed list: an identical config first
+// (panels emit variants sharing Host+Port+UUID that differ in SNI/transport),
+// else the same endpoint and identity. nil if none.
+func matchServer(list []*vless.ServerConfig, target *vless.ServerConfig) *vless.ServerConfig {
+	for _, sv := range list {
+		if sameConfig(sv, target) {
+			return sv
+		}
+	}
+	for _, sv := range list {
+		if sv.Host == target.Host && sv.Port == target.Port && sv.UUID == target.UUID {
+			return sv
+		}
+	}
+	return nil
+}
+
+func sameConfig(a, b *vless.ServerConfig) bool {
+	x, y := *a, *b
+	x.SubID, y.SubID = "", ""
+	return reflect.DeepEqual(x, y)
 }

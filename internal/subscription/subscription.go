@@ -23,6 +23,19 @@ const (
 	timeout = 30 * time.Second
 )
 
+// client refuses an https→http redirect: the URL carries the access token.
+var client = &http.Client{
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("слишком много перенаправлений")
+		}
+		if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+			return errors.New("подписка перенаправляет с https на http — отказано")
+		}
+		return nil
+	},
+}
+
 // Info is the optional metadata a panel sends in response headers.
 type Info struct {
 	Title                   string
@@ -54,7 +67,7 @@ func Fetch(ctx context.Context, rawURL, version string) (*Result, error) {
 	}
 	// Panels pick the response format by User-Agent; v2rayN gets base64 links.
 	req.Header.Set("User-Agent", "v2rayN/7.0 KUB-Connect/"+version)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		// Don't echo the URL: it carries the subscription token.
 		var uerr *url.Error

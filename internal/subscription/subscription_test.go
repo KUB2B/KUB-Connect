@@ -124,3 +124,21 @@ func TestFetchErrors(t *testing.T) {
 		t.Fatal("huge: want error")
 	}
 }
+
+func TestFetchRefusesHTTPSDowngrade(t *testing.T) {
+	plainSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(plain))
+	}))
+	defer plainSrv.Close()
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plainSrv.URL+r.URL.Path, http.StatusFound)
+	}))
+	defer tlsSrv.Close()
+	prev := client.Transport
+	client.Transport = tlsSrv.Client().Transport // trust the test cert
+	defer func() { client.Transport = prev }()
+
+	if _, err := Fetch(context.Background(), tlsSrv.URL+"/sub/token", "1"); err == nil {
+		t.Fatal("https→http redirect must be refused (token would leak in clear text)")
+	}
+}
