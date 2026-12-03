@@ -117,6 +117,22 @@ type ServerDTO struct {
 	Port     int    `json:"port"`
 	Security string `json:"security"`
 	Network  string `json:"network"`
+	SubID    string `json:"subId"` // "" = added by hand
+}
+
+// SubscriptionDTO is a subscription as shown in the UI. It never carries the
+// URL: that holds the access token.
+type SubscriptionDTO struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Host      string `json:"host"`
+	LastError string `json:"lastError"`
+	UpdatedAt int64  `json:"updatedAt"` // unix seconds, last successful refresh
+	Skipped   int    `json:"skipped"`
+	Upload    int64  `json:"upload"`
+	Download  int64  `json:"download"`
+	Total     int64  `json:"total"`  // bytes, 0 = unlimited/unknown
+	Expire    int64  `json:"expire"` // unix seconds, 0 = none
 }
 
 // ProfileDTO mirrors routing.Profile for the frontend.
@@ -166,13 +182,14 @@ type CapsDTO struct {
 
 // StateDTO is the full snapshot the frontend renders.
 type StateDTO struct {
-	Servers      []ServerDTO `json:"servers"`
-	ActiveServer int         `json:"activeServer"`
-	Profile      ProfileDTO  `json:"profile"`
-	Settings     SettingsDTO `json:"settings"`
-	Conn         string      `json:"conn"`
-	LastError    string      `json:"lastError"`
-	Caps         CapsDTO     `json:"caps"`
+	Servers       []ServerDTO       `json:"servers"`
+	Subscriptions []SubscriptionDTO `json:"subscriptions"`
+	ActiveServer  int               `json:"activeServer"`
+	Profile       ProfileDTO        `json:"profile"`
+	Settings      SettingsDTO       `json:"settings"`
+	Conn          string            `json:"conn"`
+	LastError     string            `json:"lastError"`
+	Caps          CapsDTO           `json:"caps"`
 }
 
 func serverDTO(s *vless.ServerConfig) ServerDTO {
@@ -182,6 +199,22 @@ func serverDTO(s *vless.ServerConfig) ServerDTO {
 		Port:     s.Port,
 		Security: string(s.Security),
 		Network:  string(s.Network),
+		SubID:    s.SubID,
+	}
+}
+
+func subscriptionDTO(s *store.Subscription) SubscriptionDTO {
+	return SubscriptionDTO{
+		ID:        s.ID,
+		Name:      s.Name,
+		Host:      subHost(s.URL),
+		LastError: s.LastError,
+		UpdatedAt: s.UpdatedAt.Unix(),
+		Skipped:   s.Skipped,
+		Upload:    s.Upload,
+		Download:  s.Download,
+		Total:     s.Total,
+		Expire:    s.Expire,
 	}
 }
 

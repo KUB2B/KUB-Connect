@@ -59,13 +59,18 @@ func (s *Service) snapshot() StateDTO {
 	for _, sv := range s.state.Servers {
 		servers = append(servers, serverDTO(sv))
 	}
+	subs := make([]SubscriptionDTO, 0, len(s.state.Subscriptions))
+	for _, sub := range s.state.Subscriptions {
+		subs = append(subs, subscriptionDTO(sub))
+	}
 	return StateDTO{
-		Servers:      servers,
-		ActiveServer: s.state.ActiveServer,
-		Profile:      profileDTO(s.state.Profile),
-		Settings:     settingsDTO(s.state.Settings),
-		Conn:         string(s.conn),
-		LastError:    s.lastError,
+		Servers:       servers,
+		Subscriptions: subs,
+		ActiveServer:  s.state.ActiveServer,
+		Profile:       profileDTO(s.state.Profile),
+		Settings:      settingsDTO(s.state.Settings),
+		Conn:          string(s.conn),
+		LastError:     s.lastError,
 		Caps: CapsDTO{
 			OS:                  s.deps.OS,
 			Version:             s.deps.Version,

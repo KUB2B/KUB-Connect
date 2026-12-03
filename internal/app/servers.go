@@ -6,8 +6,12 @@ import (
 	"github.com/zki/vless-client/internal/vless"
 )
 
-// AddServer parses link, appends it, and (if it is the first) selects it.
+// AddServer parses link, appends it, and (if it is the first) selects it. An
+// http(s) URL is added as a subscription instead.
 func (s *Service) AddServer(link string) error {
+	if isSubscriptionURL(link) {
+		return s.AddSubscription(link)
+	}
 	cfg, err := vless.Parse(link)
 	if err != nil {
 		return fmt.Errorf("parse link: %w", err)

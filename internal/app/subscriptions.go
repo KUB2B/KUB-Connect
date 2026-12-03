@@ -1,0 +1,273 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/zki/vless-client/internal/store"
+	"github.com/zki/vless-client/internal/subscription"
+	"github.com/zki/vless-client/internal/vless"
+)
+
+const defaultSubInterval = 24 * time.Hour
+
+// isSubscriptionURL reports whether input should be treated as a subscription
+// rather than a share link.
+func isSubscriptionURL(input string) bool {
+	l := strings.ToLower(strings.TrimSpace(input))
+	return strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://")
+}
+
+// subHost is the part of a subscription URL safe to show and log: the URL
+// itself carries the access token.
+func subHost(raw string) string {
+	if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
+		return u.Hostname()
+	}
+	return "подписка"
+}
+
+func newSubID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (s *Service) fetchSub(raw string) (*subscription.Result, error) {
+	return subscription.Fetch(context.Background(), raw, s.deps.Version)
+}
+
+// AddSubscription downloads the subscription first and saves it only on
+// success, so a bad URL leaves no trace.
+func (s *Service) AddSubscription(raw string) error {
+	raw = strings.TrimSpace(raw)
+	s.mu.Lock()
+	for _, sub := range s.state.Subscriptions {
+		if sub.URL == raw {
+			s.mu.Unlock()
+			return errors.New("эта подписка уже добавлена")
+		}
+	}
+	s.mu.Unlock()
+
+	res, err := s.fetchSub(raw) // network I/O outside s.mu
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sub := &store.Subscription{ID: newSubID(), URL: raw}
+	return s.applyLocked(sub, res, true)
+}
+
+// RefreshSubscription re-downloads one subscription. On failure the current
+// servers are kept and the error is recorded on the subscription.
+func (s *Service) RefreshSubscription(id string) error {
+	s.mu.Lock()
+	sub := s.findSub(id)
+	if sub == nil {
+		s.mu.Unlock()
+		return errors.New("подписка не найдена")
+	}
+	raw := sub.URL
+	s.mu.Unlock()
+
+	res, ferr := s.fetchSub(raw)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sub = s.findSub(id) // may have been removed while fetching
+	if sub == nil {
+		return errors.New("подписка удалена")
+	}
+	if ferr != nil {
+		s.bus.Append(fmt.Sprintf("warning: subscription %s refresh failed: %v", subHost(raw), ferr))
+		prev := sub.LastError
+		sub.LastError = ferr.Error()
+		if err := s.persist(); err != nil {
+			sub.LastError = prev
+		}
+		s.emitState()
+		return ferr
+	}
+	return s.applyLocked(sub, res, false)
+}
+
+// RefreshStale refreshes every subscription whose update interval has passed
+// by now. Errors are recorded on the subscriptions, not returned.
+func (s *Service) RefreshStale(now time.Time) {
+	s.mu.Lock()
+	var due []string
+	for _, sub := range s.state.Subscriptions {
+		every := defaultSubInterval
+		if sub.IntervalHours > 0 {
+			every = time.Duration(sub.IntervalHours) * time.Hour
+		}
+		if now.Sub(sub.UpdatedAt) >= every {
+			due = append(due, sub.ID)
+		}
+	}
+	s.mu.Unlock()
+	for _, id := range due {
+		_ = s.RefreshSubscription(id)
+	}
+}
+
+// RemoveSubscription deletes a subscription and all its servers.
+func (s *Service) RemoveSubscription(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.findSub(id) == nil {
+		return errors.New("подписка не найдена")
+	}
+	active := s.activeServer()
+	if active != nil && active.SubID == id && s.connector != nil {
+		return fmt.Errorf("сервер используется — сначала отключитесь")
+	}
+	prevServers, prevSubs, prevActive := s.state.Servers, s.state.Subscriptions, s.state.ActiveServer
+
+	var subs []*store.Subscription
+	for _, sub := range s.state.Subscriptions {
+		if sub.ID != id {
+			subs = append(subs, sub)
+		}
+	}
+	var servers []*vless.ServerConfig
+	for _, sv := range s.state.Servers {
+		if sv.SubID != id {
+			servers = append(servers, sv)
+		}
+	}
+	s.state.Subscriptions, s.state.Servers = subs, servers
+	s.state.ActiveServer = indexOf(servers, active)
+	if s.state.ActiveServer < 0 && len(servers) > 0 {
+		s.state.ActiveServer = 0
+	}
+	if err := s.persist(); err != nil {
+		s.state.Servers, s.state.Subscriptions, s.state.ActiveServer = prevServers, prevSubs, prevActive
+		return err
+	}
+	s.emitState()
+	return nil
+}
+
+// applyLocked replaces sub's servers with res and updates its metadata (adding
+// sub to the state when isNew). The active server is tracked by identity; if
+// it vanished from the subscription, the first new server takes its place and
+// a live session is restarted on it. Caller holds s.mu.
+func (s *Service) applyLocked(sub *store.Subscription, res *subscription.Result, isNew bool) error {
+	prevServers, prevSubs, prevActive := s.state.Servers, s.state.Subscriptions, s.state.ActiveServer
+	prevSub := *sub
+
+	active := s.activeServer()
+	for _, sv := range res.Servers {
+		sv.SubID = sub.ID
+	}
+
+	// Rebuild the list: the subscription's servers go where its first old
+	// server was (end of list if none), everything else keeps its order.
+	servers := make([]*vless.ServerConfig, 0, len(s.state.Servers)+len(res.Servers))
+	inserted := false
+	for _, sv := range s.state.Servers {
+		if sv.SubID != sub.ID {
+			servers = append(servers, sv)
+			continue
+		}
+		if !inserted {
+			servers = append(servers, res.Servers...)
+			inserted = true
+		}
+	}
+	if !inserted {
+		servers = append(servers, res.Servers...)
+	}
+
+	newActive := active
+	switchActive := false
+	if active != nil && active.SubID == sub.ID {
+		newActive = nil
+		for _, sv := range res.Servers {
+			if sameServer(sv, active) {
+				newActive = sv
+				break
+			}
+		}
+		if newActive == nil {
+			newActive = res.Servers[0]
+			switchActive = true
+		}
+	}
+	s.state.Servers = servers
+	s.state.ActiveServer = indexOf(servers, newActive)
+	if s.state.ActiveServer < 0 && len(servers) > 0 {
+		s.state.ActiveServer = 0
+	}
+
+	sub.Name = res.Info.Title
+	if sub.Name == "" {
+		sub.Name = subHost(sub.URL)
+	}
+	sub.UpdatedAt = time.Now()
+	sub.LastError = ""
+	sub.Skipped = res.Skipped
+	sub.Upload, sub.Download, sub.Total, sub.Expire = res.Info.Upload, res.Info.Download, res.Info.Total, res.Info.Expire
+	sub.IntervalHours = int(res.Info.UpdateInterval / time.Hour)
+	if isNew {
+		s.state.Subscriptions = append(append([]*store.Subscription(nil), s.state.Subscriptions...), sub)
+	}
+
+	if err := s.persist(); err != nil {
+		s.state.Servers, s.state.Subscriptions, s.state.ActiveServer = prevServers, prevSubs, prevActive
+		*sub = prevSub
+		return err
+	}
+	s.bus.Append(fmt.Sprintf("info: subscription %s: %d servers, %d skipped", subHost(sub.URL), len(res.Servers), res.Skipped))
+	s.emitState()
+
+	if switchActive && s.conn == ConnConnected {
+		if err := s.disconnectLocked(); err != nil {
+			return err
+		}
+		return s.connectLocked()
+	}
+	return nil
+}
+
+func (s *Service) findSub(id string) *store.Subscription {
+	for _, sub := range s.state.Subscriptions {
+		if sub.ID == id {
+			return sub
+		}
+	}
+	return nil
+}
+
+// activeServer returns the selected server or nil. Caller holds s.mu.
+func (s *Service) activeServer() *vless.ServerConfig {
+	i := s.state.ActiveServer
+	if i < 0 || i >= len(s.state.Servers) {
+		return nil
+	}
+	return s.state.Servers[i]
+}
+
+func indexOf(servers []*vless.ServerConfig, target *vless.ServerConfig) int {
+	for i, sv := range servers {
+		if sv == target {
+			return i
+		}
+	}
+	return -1
+}
+
+// sameServer matches a server across subscription refreshes; names and
+// transport details may change, the endpoint and identity do not.
+func sameServer(a, b *vless.ServerConfig) bool {
+	return a.Host == b.Host && a.Port == b.Port && a.UUID == b.UUID
+}
