@@ -12,7 +12,9 @@ import {
   Presets,
   QuitApp,
   RelaunchElevated,
+  RefreshSubscription,
   RemoveServer,
+  RemoveSubscription,
   SetActiveServer,
   UpdateProfile,
   UpdateSettings,
@@ -39,7 +41,19 @@ type Settings = {
   logLevel: string;
 };
 
-type Server = { name: string; host: string; port: number; security: string; network: string };
+type Server = { name: string; host: string; port: number; security: string; network: string; subId: string };
+type Subscription = {
+  id: string;
+  name: string;
+  host: string;
+  lastError: string;
+  updatedAt: number;
+  skipped: number;
+  upload: number;
+  download: number;
+  total: number;
+  expire: number;
+};
 type Caps = {
   os: string;
   version: string;
@@ -50,6 +64,7 @@ type Caps = {
 };
 type State = {
   servers: Server[];
+  subscriptions: Subscription[];
   activeServer: number;
   profile: Profile;
   settings: Settings;
@@ -205,12 +220,12 @@ function renderServerList(state: State) {
   if (state.servers.length === 0) {
     const empty = document.createElement("li");
     empty.className = "server-empty";
-    empty.textContent = "Серверов пока нет — вставьте VLESS-ссылку выше";
+    empty.textContent = "Серверов пока нет — вставьте VLESS-ссылку или URL подписки выше";
     list.append(empty);
     return;
   }
 
-  state.servers.forEach((server, index) => {
+  const appendServer = (server: Server, index: number) => {
     const key = serverKey(state.servers, index);
     const item = document.createElement("li");
     item.className = `server-item${index === state.activeServer ? " active" : ""}`;
@@ -319,10 +334,120 @@ function renderServerList(state: State) {
       });
     });
 
-    actions.append(select, ping, remove);
+    // Subscription servers come back on the next refresh, so no per-server delete.
+    actions.append(select, ping, ...(server.subId ? [] : [remove]));
     item.append(info, result, actions);
     list.append(item);
+  };
+
+  state.servers.forEach((server, index) => { if (!server.subId) appendServer(server, index); });
+  for (const sub of state.subscriptions ?? []) {
+    list.append(subscriptionHeader(sub, state.servers.filter((s) => s.subId === sub.id).length));
+    state.servers.forEach((server, index) => { if (server.subId === sub.id) appendServer(server, index); });
+  }
+}
+
+const GB = 1024 ** 3;
+
+function formatGB(bytes: number): string {
+  return (bytes / GB).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+}
+
+function formatDate(unix: number, withTime: boolean): string {
+  const d = new Date(unix * 1000);
+  return withTime
+    ? d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString("ru-RU");
+}
+
+function subscriptionHeader(sub: Subscription, count: number): HTMLLIElement {
+  const item = document.createElement("li");
+  item.className = `sub-header${sub.lastError ? " has-error" : ""}`;
+
+  const top = document.createElement("div");
+  top.className = "sub-top";
+  const copy = document.createElement("span");
+  copy.className = "server-copy";
+  const title = document.createElement("strong");
+  title.textContent = sub.name || sub.host;
+  const meta = document.createElement("small");
+  const parts = [sub.host, `обновлено ${formatDate(sub.updatedAt, true)}`, `серверов: ${count}`];
+  if (sub.skipped > 0) parts.push(`пропущено: ${sub.skipped} (не vless)`);
+  meta.textContent = parts.join(" · ");
+  copy.append(title, meta);
+
+  const actions = document.createElement("div");
+  actions.className = "server-actions";
+  const refresh = document.createElement("button");
+  refresh.type = "button";
+  refresh.className = "button server-action";
+  refresh.textContent = "Обновить";
+  // A failed refresh is recorded on the subscription and shown via state.
+  refresh.addEventListener("click", () => void withBusy(refresh, async () => {
+    try { await RefreshSubscription(sub.id); } catch { /* shown as sub.lastError */ }
+  }));
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "button server-action";
+  remove.textContent = "Удалить";
+  let armed = false;
+  let timer = 0;
+  const disarm = () => { armed = false; remove.textContent = "Удалить"; remove.classList.remove("danger-confirm"); };
+  remove.addEventListener("click", () => {
+    if (!armed) {
+      armed = true;
+      remove.textContent = "Точно?";
+      remove.classList.add("danger-confirm");
+      timer = window.setTimeout(disarm, 3500);
+      return;
+    }
+    window.clearTimeout(timer);
+    void withBusy(remove, async () => {
+      try {
+        await RemoveSubscription(sub.id);
+      } catch (error) {
+        disarm();
+        showGlobalError(`Не удалось удалить подписку: ${errorText(error)}`);
+      }
+    });
   });
+  actions.append(refresh, remove);
+  top.append(copy, actions);
+  item.append(top);
+
+  const stats = document.createElement("div");
+  stats.className = "sub-stats";
+  if (sub.total > 0) {
+    const used = sub.upload + sub.download;
+    const traffic = document.createElement("span");
+    traffic.className = `sub-stat${used / sub.total >= 0.9 ? " warn" : ""}`;
+    traffic.textContent = `Трафик: ${formatGB(used)} из ${formatGB(sub.total)} ГБ`;
+    const bar = document.createElement("span");
+    bar.className = "sub-bar";
+    const fill = document.createElement("span");
+    fill.style.width = `${Math.min(100, (used / sub.total) * 100)}%`;
+    bar.append(fill);
+    traffic.append(bar);
+    stats.append(traffic);
+  }
+  if (sub.expire > 0) {
+    const daysLeft = Math.floor((sub.expire * 1000 - Date.now()) / 86_400_000);
+    const expire = document.createElement("span");
+    expire.className = `sub-stat${daysLeft < 3 ? " danger" : ""}`;
+    expire.textContent = daysLeft < 0
+      ? `Истекла ${formatDate(sub.expire, false)}`
+      : `Действует до ${formatDate(sub.expire, false)} · дней: ${daysLeft}`;
+    stats.append(expire);
+  }
+  if (stats.childElementCount > 0) item.append(stats);
+
+  if (sub.lastError) {
+    const error = document.createElement("p");
+    error.className = "sub-error";
+    error.textContent = `Не удалось обновить: ${sub.lastError}. Используется последний полученный список.`;
+    item.append(error);
+  }
+  return item;
 }
 
 function render(state: State) {
@@ -348,9 +473,15 @@ function render(state: State) {
     serverSelect.append(new Option("Сначала добавьте сервер", "-1"));
     serverSelect.disabled = true;
   } else {
-    state.servers.forEach((server, index) => {
-      serverSelect.append(new Option(`${server.name || server.host} — ${server.host}:${server.port}`, String(index)));
-    });
+    const option = (server: Server, index: number) =>
+      new Option(`${server.name || server.host} — ${server.host}:${server.port}`, String(index));
+    state.servers.forEach((server, index) => { if (!server.subId) serverSelect.append(option(server, index)); });
+    for (const sub of state.subscriptions ?? []) {
+      const group = document.createElement("optgroup");
+      group.label = sub.name || sub.host;
+      state.servers.forEach((server, index) => { if (server.subId === sub.id) group.append(option(server, index)); });
+      serverSelect.append(group);
+    }
     serverSelect.value = String(state.activeServer);
     serverSelect.disabled = false;
   }
@@ -752,7 +883,7 @@ function wire() {
     const button = $<HTMLButtonElement>("add-server-btn");
     const link = input.value.trim();
     if (!link) {
-      setError($("link-error"), "Вставьте ссылку vless://", 0);
+      setError($("link-error"), "Вставьте ссылку vless:// или URL подписки", 0);
       input.focus();
       return;
     }

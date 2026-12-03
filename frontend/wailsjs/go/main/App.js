@@ -46,12 +46,20 @@ export function QuitApp() {
   return window['go']['main']['App']['QuitApp']();
 }
 
+export function RefreshSubscription(arg1) {
+  return window['go']['main']['App']['RefreshSubscription'](arg1);
+}
+
 export function RelaunchElevated(arg1) {
   return window['go']['main']['App']['RelaunchElevated'](arg1);
 }
 
 export function RemoveServer(arg1) {
   return window['go']['main']['App']['RemoveServer'](arg1);
+}
+
+export function RemoveSubscription(arg1) {
+  return window['go']['main']['App']['RemoveSubscription'](arg1);
 }
 
 export function SetActiveServer(arg1) {

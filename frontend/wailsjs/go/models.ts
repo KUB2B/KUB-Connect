@@ -84,6 +84,7 @@ export namespace app {
 	    port: number;
 	    security: string;
 	    network: string;
+	    subId: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ServerDTO(source);
@@ -96,6 +97,7 @@ export namespace app {
 	        this.port = source["port"];
 	        this.security = source["security"];
 	        this.network = source["network"];
+	        this.subId = source["subId"];
 	    }
 	}
 	export class SettingsDTO {
@@ -120,8 +122,39 @@ export namespace app {
 	        this.logLevel = source["logLevel"];
 	    }
 	}
+	export class SubscriptionDTO {
+	    id: string;
+	    name: string;
+	    host: string;
+	    lastError: string;
+	    updatedAt: number;
+	    skipped: number;
+	    upload: number;
+	    download: number;
+	    total: number;
+	    expire: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SubscriptionDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.host = source["host"];
+	        this.lastError = source["lastError"];
+	        this.updatedAt = source["updatedAt"];
+	        this.skipped = source["skipped"];
+	        this.upload = source["upload"];
+	        this.download = source["download"];
+	        this.total = source["total"];
+	        this.expire = source["expire"];
+	    }
+	}
 	export class StateDTO {
 	    servers: ServerDTO[];
+	    subscriptions: SubscriptionDTO[];
 	    activeServer: number;
 	    profile: ProfileDTO;
 	    settings: SettingsDTO;
@@ -136,6 +169,7 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.servers = this.convertValues(source["servers"], ServerDTO);
+	        this.subscriptions = this.convertValues(source["subscriptions"], SubscriptionDTO);
 	        this.activeServer = source["activeServer"];
 	        this.profile = this.convertValues(source["profile"], ProfileDTO);
 	        this.settings = this.convertValues(source["settings"], SettingsDTO);

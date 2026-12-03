@@ -25,9 +25,13 @@ export function Presets():Promise<Array<app.PresetDTO>>;
 
 export function QuitApp():Promise<void>;
 
+export function RefreshSubscription(arg1:string):Promise<void>;
+
 export function RelaunchElevated(arg1:boolean):Promise<void>;
 
 export function RemoveServer(arg1:number):Promise<void>;
+
+export function RemoveSubscription(arg1:string):Promise<void>;
 
 export function SetActiveServer(arg1:number):Promise<void>;
 

@@ -112,11 +112,11 @@
           <div id="settings-save-status" class="save-status" role="status" aria-live="polite"></div>
 
           <details id="section-servers" class="settings-card" open>
-            <summary><span><strong>Серверы</strong><small>VLESS-подключения</small></span><span class="summary-chevron" aria-hidden="true"></span></summary>
+            <summary><span><strong>Серверы</strong><small>VLESS-подключения и подписки</small></span><span class="summary-chevron" aria-hidden="true"></span></summary>
             <div class="card-content">
               <form id="add-server-form" class="input-action">
-                <label class="sr-only" for="link-input">Ссылка VLESS</label>
-                <input id="link-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Вставьте ссылку vless://…" aria-describedby="link-error" />
+                <label class="sr-only" for="link-input">Ссылка VLESS или URL подписки</label>
+                <input id="link-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Ссылка vless://… или URL подписки" aria-describedby="link-error" />
                 <button id="add-server-btn" class="button button-accent" type="submit">Добавить</button>
               </form>
               <p id="link-error" class="field-error" role="alert" aria-live="assertive"></p>

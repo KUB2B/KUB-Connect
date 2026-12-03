@@ -253,6 +253,18 @@ input.onboard-hint { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(56,
 .server-actions { display: flex; align-items: center; gap: 5px; }
 .server-action { min-height: 31px; padding: 5px 9px; font-size: .68rem; }
 .server-action.danger-confirm { color: var(--error); border-color: rgba(255,125,139,.28); background: var(--error-soft); }
+.sub-header { margin-top: 8px; padding: 11px 12px; display: flex; flex-direction: column; gap: 9px; border: 1px solid var(--border-strong); border-radius: 11px; background: var(--bg-soft); }
+.sub-header.has-error { border-color: rgba(255,125,139,.35); }
+.sub-top { display: flex; align-items: center; gap: 9px; }
+.sub-top .server-copy { flex: 1; }
+.sub-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.sub-stat { display: flex; align-items: center; gap: 8px; color: var(--text-soft); font-size: .66rem; }
+.sub-stat.warn { color: var(--warn); }
+.sub-stat.danger { color: var(--error); }
+.sub-bar { width: 90px; height: 4px; border-radius: 2px; background: var(--surface-hover); overflow: hidden; }
+.sub-bar span { display: block; height: 100%; background: var(--accent); }
+.sub-stat.warn .sub-bar span, .sub-stat.danger .sub-bar span { background: currentColor; }
+.sub-error { margin: 0; padding: 7px 9px; border-radius: 8px; color: var(--error); background: var(--error-soft); font-size: .66rem; }
 .ping-result { min-width: 52px; color: var(--muted); text-align: right; font-size: .68rem; }
 .ping-result.ping-fast { color: var(--accent); }
 .ping-result.ping-mid { color: var(--warn); }
