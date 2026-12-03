@@ -82,6 +82,7 @@ cd frontend && npm run dev     # vite dev server
   категории, захардкоженные CIDR Telegram — в каноническом geoip.dat нет
   категории `geoip:telegram`).
 - **`internal/vless`** — парсер `vless://` ссылок.
+- **`internal/subscription`** — скачивание и разбор URL подписки (base64-список ссылок + заголовки).
 - **`internal/store`** — персистентное состояние (`~/.../state.json`):
   серверы, настройки, флаг `PendingConnect` (см. ниже про elevation).
 - **`internal/privilege`** — детект прав (`IsElevated`) и self-elevation
@@ -114,5 +115,6 @@ cd frontend && npm run dev     # vite dev server
 - [Маршрутизация (whitelist / full-tunnel)](docs/features/routing.md) — правила, Telegram CIDR, geoip/geosite
 - [Автозапуск и автоподключение](docs/features/autostart.md) — автостарт ОС, автоподключение при старте
 - [Автообновление](docs/features/updater.md) — проверка/скачивание релиза, установка
+- [Подписки](docs/features/subscriptions.md) — URL подписки, формат, обновление, активный сервер при обновлении
 
 См. также `README.md`, `docs/INSTALL.md`, `docs/USER-GUIDE.md`, `CHANGELOG.md`.
