@@ -10,6 +10,7 @@ import (
 	"github.com/zki/vless-client/internal/firewall"
 	"github.com/zki/vless-client/internal/netcfg"
 	"github.com/zki/vless-client/internal/store"
+	"github.com/zki/vless-client/internal/xrayconf"
 )
 
 // Stopper stops a running xray-core instance (satisfied by *core.Instance).
@@ -193,4 +194,14 @@ func (t *Tunnel) Stop() error {
 		}
 	}
 	return firstErr
+}
+
+// Probes reports the balancer's health checks when the core supports them.
+func (t *Tunnel) Probes() ([]xrayconf.Probe, error) {
+	if p, ok := t.inst.(interface {
+		Probes() ([]xrayconf.Probe, error)
+	}); ok {
+		return p.Probes()
+	}
+	return nil, nil
 }

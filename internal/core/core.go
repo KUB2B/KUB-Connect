@@ -2,8 +2,13 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"sync/atomic"
+
+	"github.com/xtls/xray-core/app/observatory"
+	"github.com/xtls/xray-core/features/extension"
+	"github.com/zki/vless-client/internal/xrayconf"
 
 	applog "github.com/xtls/xray-core/app/log"
 	xlog "github.com/xtls/xray-core/common/log"
@@ -84,4 +89,26 @@ func (i *Instance) Stop() error {
 		primary.CompareAndSwap(i.inner, nil)
 	}
 	return err
+}
+
+// Probes returns the observatory's results (balanced sessions only; nil
+// without an observatory).
+func (i *Instance) Probes() ([]xrayconf.Probe, error) {
+	obs, ok := i.inner.GetFeature(extension.ObservatoryType()).(extension.Observatory)
+	if !ok || obs == nil {
+		return nil, nil
+	}
+	msg, err := obs.GetObservation(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	res, ok := msg.(*observatory.ObservationResult)
+	if !ok {
+		return nil, fmt.Errorf("unexpected observation %T", msg)
+	}
+	out := make([]xrayconf.Probe, 0, len(res.GetStatus()))
+	for _, st := range res.GetStatus() {
+		out = append(out, xrayconf.Probe{Tag: st.GetOutboundTag(), Alive: st.GetAlive(), DelayMs: st.GetDelay()})
+	}
+	return out, nil
 }

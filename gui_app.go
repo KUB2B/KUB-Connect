@@ -452,6 +452,24 @@ func (a *App) RemoveServer(index int) error {
 	}
 	return svc.RemoveServer(index)
 }
+// SetAuto balances over a subscription's servers ("" = off).
+func (a *App) SetAuto(subID string) error {
+	svc, err := a.service()
+	if err != nil {
+		return err
+	}
+	return svc.SetAuto(subID)
+}
+
+// AutoStatus reports the balancer's live health checks.
+func (a *App) AutoStatus() app.AutoStatusDTO {
+	svc, err := a.service()
+	if err != nil {
+		return app.AutoStatusDTO{Current: -1}
+	}
+	return svc.AutoStatus()
+}
+
 func (a *App) SetActiveServer(index int) error {
 	svc, err := a.service()
 	if err != nil {

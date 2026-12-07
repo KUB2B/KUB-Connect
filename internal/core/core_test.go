@@ -115,3 +115,23 @@ func TestProbeRestoresPrimaryLog(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
+
+func TestProbesWithoutObservatory(t *testing.T) {
+	srv := &vless.ServerConfig{
+		Name: "t", Host: "127.0.0.1", Port: 1,
+		UUID: "b831381d-6324-4d53-ad4f-8cda48b30811", Security: vless.SecurityTLS, Network: vless.NetworkTCP, SNI: "x",
+	}
+	cfgJSON, err := xrayconf.Build(srv, routing.Default(), xrayconf.Options{SocksPort: 38083})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, err := Start(cfgJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Stop()
+	p, err := inst.Probes()
+	if err != nil || len(p) != 0 {
+		t.Fatalf("Probes = %v, %v", p, err)
+	}
+}

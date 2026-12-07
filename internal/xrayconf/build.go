@@ -59,6 +59,13 @@ const (
 	probeInterval  = "2m"
 )
 
+// Probe is the observatory's latest result for one balanced outbound.
+type Probe struct {
+	Tag     string
+	Alive   bool
+	DelayMs int64
+}
+
 type observatoryConf struct {
 	SubjectSelector   []string `json:"subjectSelector"`
 	ProbeURL          string   `json:"probeURL"`

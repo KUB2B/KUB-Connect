@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	"github.com/zki/vless-client/internal/xrayconf"
 )
 
 func proxyService(t *testing.T) (*Service, *fakeConnector, *ConnConfig) {
@@ -165,5 +167,50 @@ func TestRemoveAutoSubscriptionClearsAuto(t *testing.T) {
 	}
 	if st := svc.GetState(); st.ActiveAuto != "" || len(st.Servers) != 1 {
 		t.Fatalf("state = %+v", st)
+	}
+}
+
+type probingConnector struct {
+	fakeConnector
+	probes []xrayconf.Probe
+}
+
+func (p *probingConnector) Probes() ([]xrayconf.Probe, error) { return p.probes, nil }
+
+func TestAutoStatusMapsProbes(t *testing.T) {
+	svc, _, _ := proxyService(t)
+	mustAdd(t, svc, sampleLink) // global index 0, not in the subscription
+	mustAdd(t, svc, newFakeSub(t, linkA, linkB, linkC).url())
+	pc := &probingConnector{probes: []xrayconf.Probe{
+		{Tag: "proxy-0", Alive: true, DelayMs: 80},
+		{Tag: "proxy-1", Alive: true, DelayMs: 40},
+		{Tag: "proxy-2", Alive: false},
+	}}
+	svc.deps.Factory = func(ConnConfig) (Connector, error) { return pc, nil }
+	if err := svc.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	st := svc.AutoStatus()
+	if !st.Active || st.Current != 2 || len(st.Servers) != 3 {
+		t.Fatalf("status = %+v", st)
+	}
+	for i, s := range st.Servers {
+		if s.Index != i+1 || !s.Checked {
+			t.Fatalf("server %d = %+v", i, s)
+		}
+	}
+	if st.Servers[2].Alive || st.Servers[1].DelayMs != 40 {
+		t.Fatalf("servers = %+v", st.Servers)
+	}
+}
+
+func TestAutoStatusNotAuto(t *testing.T) {
+	svc, _, _ := proxyService(t)
+	mustAdd(t, svc, sampleLink)
+	if err := svc.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	if st := svc.AutoStatus(); st.Active {
+		t.Fatalf("status = %+v", st)
 	}
 }
