@@ -10,7 +10,10 @@ import (
 
 // Options holds runtime knobs for the generated config.
 type Options struct {
-	SocksPort int    // local SOCKS inbound port (e.g. 10808)
+	SocksPort int // local SOCKS inbound port (e.g. 10808)
+	// ProbePort adds a local SOCKS inbound whose traffic always goes to the
+	// proxy (health checks must not leak direct in whitelist mode). 0 = none.
+	ProbePort int
 	LogFile   string // optional path for xray's error log (empty = stdout/default)
 	// LogLevel is xray's log.loglevel (error/warning/debug). Empty defaults to
 	// warning.
@@ -46,6 +49,19 @@ type xrayConfig struct {
 	Outbounds   []outbound       `json:"outbounds"`
 	Routing     routingConf      `json:"routing"`
 	Observatory *observatoryConf `json:"observatory,omitempty"`
+	Stats       struct{}         `json:"stats"`
+	Policy      policyConf       `json:"policy"`
+}
+
+// ProbeInboundTag tags the health-check inbound (Options.ProbePort).
+const ProbeInboundTag = "probe-in"
+
+// Outbound traffic counters feed the live speed display (core.Traffic).
+type policyConf struct {
+	System struct {
+		StatsOutboundUplink   bool `json:"statsOutboundUplink"`
+		StatsOutboundDownlink bool `json:"statsOutboundDownlink"`
+	} `json:"system"`
 }
 
 // Balancing (several servers of one subscription): every server becomes
@@ -210,6 +226,7 @@ type routingConf struct {
 
 type ruleJSON struct {
 	Type        string   `json:"type"`
+	InboundTag  []string `json:"inboundTag,omitempty"`
 	OutboundTag string   `json:"outboundTag,omitempty"`
 	BalancerTag string   `json:"balancerTag,omitempty"`
 	Domain      []string `json:"domain,omitempty"`
@@ -289,6 +306,22 @@ func BuildMulti(servers []*vless.ServerConfig, p routing.Profile, opts Options) 
 			DomainStrategy: "IPIfNonMatch",
 			Rules:          withGuards(toRuleJSON(p.Rules()), opts.BlockIPv6),
 		},
+	}
+	cfg.Policy.System.StatsOutboundUplink = true
+	cfg.Policy.System.StatsOutboundDownlink = true
+	if opts.ProbePort > 0 {
+		cfg.Inbounds = append(cfg.Inbounds, inbound{
+			Tag:      ProbeInboundTag,
+			Listen:   "127.0.0.1",
+			Port:     opts.ProbePort,
+			Protocol: "socks",
+			Settings: socksSettings{Auth: "noauth"},
+		})
+		cfg.Routing.Rules = append([]ruleJSON{{
+			Type:        "field",
+			InboundTag:  []string{ProbeInboundTag},
+			OutboundTag: routing.OutboundProxy,
+		}}, cfg.Routing.Rules...)
 	}
 	if balanced {
 		for i := range cfg.Routing.Rules {

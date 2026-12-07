@@ -148,5 +148,12 @@
         "network": "tcp,udp"
       }
     ]
+  },
+  "stats": {},
+  "policy": {
+    "system": {
+      "statsOutboundUplink": true,
+      "statsOutboundDownlink": true
+    }
   }
 }
