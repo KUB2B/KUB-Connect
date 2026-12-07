@@ -142,3 +142,13 @@ func TestFetchRefusesHTTPSDowngrade(t *testing.T) {
 		t.Fatal("https→http redirect must be refused (token would leak in clear text)")
 	}
 }
+
+func TestDecodeMixedVlessHy2(t *testing.T) {
+	servers, skipped := Decode([]byte(linkA + "\nhy2://p@h:443#H\nvmess://x\n"))
+	if len(servers) != 2 || skipped != 1 {
+		t.Fatalf("got %d servers, %d skipped; want 2, 1", len(servers), skipped)
+	}
+	if !servers[1].IsHysteria2() {
+		t.Fatal("second server must be hysteria2")
+	}
+}

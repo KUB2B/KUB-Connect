@@ -47,7 +47,7 @@ type Info struct {
 // Result is a decoded subscription.
 type Result struct {
 	Servers []*vless.ServerConfig
-	Skipped int // non-empty lines that are not a valid vless:// link
+	Skipped int // non-empty lines that are not a supported share link
 	Info    Info
 }
 
@@ -90,7 +90,7 @@ func Fetch(ctx context.Context, rawURL, version string) (*Result, error) {
 
 	servers, skipped := Decode(body)
 	if len(servers) == 0 {
-		return nil, errors.New("в подписке нет поддерживаемых серверов (vless://)")
+		return nil, errors.New("в подписке нет поддерживаемых серверов (vless://, hysteria2://)")
 	}
 	res := &Result{Servers: servers, Skipped: skipped}
 	res.Info.Title = decodeTitle(resp.Header.Get("profile-title"))
@@ -117,7 +117,7 @@ func Decode(body []byte) (servers []*vless.ServerConfig, skipped int) {
 		if line == "" {
 			continue
 		}
-		if cfg, err := vless.Parse(line); err == nil {
+		if cfg, err := vless.ParseLink(line); err == nil {
 			servers = append(servers, cfg)
 		} else {
 			skipped++

@@ -151,3 +151,15 @@ func TestRemoveActiveServerWhileConnectedErrors(t *testing.T) {
 		t.Errorf("servers = %d, want 1 (nothing removed)", n)
 	}
 }
+
+func TestAddServerHy2(t *testing.T) {
+	svc, _, _, _ := testDeps(t)
+	mustAdd(t, svc, "hy2://p@h:443#H")
+	if got := svc.GetState().Servers[0].Protocol; got != "hysteria2" {
+		t.Fatalf("protocol = %q, want hysteria2", got)
+	}
+	mustAdd(t, svc, sampleLink)
+	if got := svc.GetState().Servers[1].Protocol; got != "vless" {
+		t.Fatalf("protocol = %q, want vless", got)
+	}
+}

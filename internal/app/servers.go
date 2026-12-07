@@ -12,7 +12,7 @@ func (s *Service) AddServer(link string) error {
 	if isSubscriptionURL(link) {
 		return s.AddSubscription(link)
 	}
-	cfg, err := vless.Parse(link)
+	cfg, err := vless.ParseLink(link)
 	if err != nil {
 		return fmt.Errorf("parse link: %w", err)
 	}

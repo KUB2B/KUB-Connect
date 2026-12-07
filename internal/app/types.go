@@ -117,7 +117,8 @@ type ServerDTO struct {
 	Port     int    `json:"port"`
 	Security string `json:"security"`
 	Network  string `json:"network"`
-	SubID    string `json:"subId"` // "" = added by hand
+	SubID    string `json:"subId"`    // "" = added by hand
+	Protocol string `json:"protocol"` // "vless" | "hysteria2"
 }
 
 // SubscriptionDTO is a subscription as shown in the UI. It never carries the
@@ -200,6 +201,7 @@ func serverDTO(s *vless.ServerConfig) ServerDTO {
 		Security: string(s.Security),
 		Network:  string(s.Network),
 		SubID:    s.SubID,
+		Protocol: string(orProtocol(s.Protocol)),
 	}
 }
 
@@ -240,4 +242,11 @@ func settingsDTO(s store.Settings) SettingsDTO {
 		Mux:         s.Mux,
 		LogLevel:    s.LogLevel,
 	}
+}
+
+func orProtocol(p vless.Protocol) vless.Protocol {
+	if p == "" {
+		return vless.ProtocolVLESS
+	}
+	return p
 }
