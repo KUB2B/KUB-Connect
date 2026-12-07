@@ -175,11 +175,12 @@ func (s *Service) connectLocked() error {
 	if port != socksPort {
 		s.bus.Append(fmt.Sprintf("note: local port %d is busy — using %d instead", socksPort, port))
 	}
-	probePort, err := freeSocksPort(0)
+	// The health-check inbound is a helper: without a port the session runs
+	// without health checks rather than failing.
+	probe, err := probePort()
 	if err != nil {
-		s.setConn(ConnError, err.Error())
-		s.bus.Append("error: " + err.Error())
-		return err
+		probe = 0
+		s.bus.Append("warning: no port for the health check, skipping it: " + err.Error())
 	}
 
 	// TUN mode binds xray's outbound sockets to the physical interface so
@@ -199,7 +200,7 @@ func (s *Service) connectLocked() error {
 
 	cfgJSON, err := xrayconf.BuildMulti(servers, s.state.Profile, xrayconf.Options{
 		SocksPort: port,
-		ProbePort: probePort,
+		ProbePort: probe,
 		LogFile:   s.xrayLogPath(),
 		LogLevel:  s.state.Settings.LogLevel,
 		// Mux tames the Telegram connection storm. It drops the xtls-rprx-vision
@@ -303,7 +304,9 @@ func (s *Service) connectLocked() error {
 		s.startNetWatch(bindIface)
 	}
 	s.bus.Append("connected")
-	s.startHealth(probePort)
+	if probe > 0 {
+		s.startHealth(probe)
+	}
 	s.connectedAt = time.Now()
 	s.setConn(ConnConnected, "")
 	return nil

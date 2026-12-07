@@ -135,3 +135,22 @@ func TestHealthRetriesSoonAfterFail(t *testing.T) {
 	}
 	waitHealth(t, svc, "ok")
 }
+
+// The probe is a helper: failing to find its port must not block connecting.
+func TestProbePortFailureDoesNotBlockConnect(t *testing.T) {
+	prev := probePort
+	probePort = func() (int, error) { return 0, errors.New("no port") }
+	t.Cleanup(func() { probePort = prev })
+	svc, _, captured := proxyService(t)
+	svc.deps.HealthCheck = func(int) (time.Duration, error) { return time.Millisecond, nil }
+	mustAdd(t, svc, sampleLink)
+	if err := svc.Connect(); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	if strings.Contains(string(captured.XrayJSON), `"probe-in"`) {
+		t.Fatal("probe inbound without a port")
+	}
+	if h := svc.GetState().Health; h.State != "" {
+		t.Fatalf("health = %+v", h)
+	}
+}

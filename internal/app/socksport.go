@@ -21,33 +21,48 @@ func freeSocksPort(preferred int) (int, error) {
 	}
 	// The OS hands out a free TCP port; UDP may still be taken on it, so probe
 	// both and retry a few times before giving up.
+	var last error
 	for i := 0; i < 10; i++ {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
+		port, err := freeTCPPort()
 		if err != nil {
-			return 0, fmt.Errorf("find free local port: %w", err)
+			return 0, err
 		}
-		port := l.Addr().(*net.TCPAddr).Port
-		l.Close()
-		if portFree(port) {
+		if last = portCheck(port); last == nil {
 			return port, nil
 		}
 	}
-	return 0, fmt.Errorf("no free local SOCKS port available")
+	return 0, fmt.Errorf("no free local SOCKS port available: %w", last)
 }
 
-// portFree reports whether both loopback sockets for port are available. The
-// socks inbound is created with UDP enabled, so xray binds TCP and UDP alike.
-func portFree(port int) bool {
+// probePort picks the health-check inbound's port. It is TCP-only (no UDP
+// relay), so a free TCP port is enough. A var for tests.
+var probePort = freeTCPPort
+
+// freeTCPPort asks the OS for a free loopback TCP port.
+func freeTCPPort() (int, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, fmt.Errorf("find free local port: %w", err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+func portFree(port int) bool { return portCheck(port) == nil }
+
+// portCheck reports why the loopback sockets for port are unavailable (nil =
+// free). The socks inbound has UDP enabled, so xray binds TCP and UDP alike.
+func portCheck(port int) error {
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
-		return false
+		return err
 	}
 	l.Close()
 	pc, err := net.ListenPacket("udp", addr)
 	if err != nil {
-		return false
+		return err
 	}
 	pc.Close()
-	return true
+	return nil
 }
