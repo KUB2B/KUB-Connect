@@ -96,13 +96,40 @@ type muxConf struct {
 }
 
 type streamSettings struct {
-	Network         string           `json:"network,omitempty"`
-	Security        string           `json:"security,omitempty"`
-	RealitySettings *realitySettings `json:"realitySettings,omitempty"`
-	TLSSettings     *tlsSettings     `json:"tlsSettings,omitempty"`
-	WSSettings      *wsSettings      `json:"wsSettings,omitempty"`
-	GRPCSettings    *grpcSettings    `json:"grpcSettings,omitempty"`
-	Sockopt         *sockoptConf     `json:"sockopt,omitempty"`
+	Network          string            `json:"network,omitempty"`
+	Security         string            `json:"security,omitempty"`
+	RealitySettings  *realitySettings  `json:"realitySettings,omitempty"`
+	TLSSettings      *tlsSettings      `json:"tlsSettings,omitempty"`
+	WSSettings       *wsSettings       `json:"wsSettings,omitempty"`
+	GRPCSettings     *grpcSettings     `json:"grpcSettings,omitempty"`
+	HysteriaSettings *hysteriaSettings `json:"hysteriaSettings,omitempty"`
+	FinalMask        *finalMask        `json:"finalmask,omitempty"`
+	Sockopt          *sockoptConf      `json:"sockopt,omitempty"`
+}
+
+type hysteriaSettings struct {
+	Version int    `json:"version"`
+	Auth    string `json:"auth"`
+}
+
+// finalMask carries hysteria2 obfuscation (salamander) and port hopping; xray
+// moved both out of hysteriaSettings into streamSettings.finalmask.
+type finalMask struct {
+	UDP        []udpMask   `json:"udp,omitempty"`
+	QuicParams *quicParams `json:"quicParams,omitempty"`
+}
+
+type udpMask struct {
+	Type     string `json:"type"`
+	Settings any    `json:"settings"`
+}
+
+type quicParams struct {
+	UDPHop udpHop `json:"udpHop"`
+}
+
+type udpHop struct {
+	Ports string `json:"ports"`
 }
 
 type sockoptConf struct {
@@ -118,9 +145,13 @@ type realitySettings struct {
 }
 
 type tlsSettings struct {
-	ServerName  string   `json:"serverName"`
-	Fingerprint string   `json:"fingerprint,omitempty"`
-	ALPN        []string `json:"alpn,omitempty"`
+	ServerName string `json:"serverName"`
+	// PinnedPeerCertSha256 trusts a certificate by fingerprint. xray removed
+	// allowInsecure (it now refuses configs that set it), so this is the only
+	// way to reach a server with a self-signed certificate.
+	PinnedPeerCertSha256 string   `json:"pinnedPeerCertSha256,omitempty"`
+	Fingerprint          string   `json:"fingerprint,omitempty"`
+	ALPN                 []string `json:"alpn,omitempty"`
 }
 
 type wsSettings struct {
@@ -193,6 +224,9 @@ func Build(s *vless.ServerConfig, p routing.Profile, opts Options) ([]byte, erro
 }
 
 func buildProxyOutbound(s *vless.ServerConfig, mux bool) (outbound, error) {
+	if s.IsHysteria2() {
+		return buildHysteria2Outbound(s)
+	}
 	// Mux is incompatible with the xtls-rprx-vision flow; xray refuses to start if
 	// both are set. When mux is on, drop the flow (Reality alone still applies).
 	flow := s.Flow
@@ -252,6 +286,47 @@ func buildProxyOutbound(s *vless.ServerConfig, mux bool) (outbound, error) {
 		out.Mux = &muxConf{Enabled: true, Concurrency: 8}
 	}
 	return out, nil
+}
+
+// buildHysteria2Outbound builds a Hysteria2 (QUIC) outbound. Mux never
+// applies: hysteria2 multiplexes streams over QUIC itself.
+func buildHysteria2Outbound(s *vless.ServerConfig) (outbound, error) {
+	if s.Insecure && s.PinSHA256 == "" {
+		return outbound{}, fmt.Errorf("hysteria2: сервер с самоподписанным сертификатом (insecure=1) требует pinSHA256 в ссылке — xray больше не разрешает отключать проверку сертификата")
+	}
+	rawSettings, err := json.Marshal(map[string]any{
+		"version": 2,
+		"address": s.Host,
+		"port":    s.Port,
+	})
+	if err != nil {
+		return outbound{}, err
+	}
+	alpn := s.ALPN
+	if len(alpn) == 0 {
+		alpn = []string{"h3"}
+	}
+	stream := &streamSettings{
+		Network:  "hysteria",
+		Security: "tls",
+		TLSSettings: &tlsSettings{
+			ServerName:           orDefault(s.SNI, s.Host),
+			PinnedPeerCertSha256: s.PinSHA256,
+			ALPN:                 alpn,
+		},
+		HysteriaSettings: &hysteriaSettings{Version: 2, Auth: s.Password},
+	}
+	if s.Obfs == "salamander" || s.HopPorts != "" {
+		fm := &finalMask{}
+		if s.Obfs == "salamander" {
+			fm.UDP = []udpMask{{Type: "salamander", Settings: map[string]string{"password": s.ObfsPassword}}}
+		}
+		if s.HopPorts != "" {
+			fm.QuicParams = &quicParams{UDPHop: udpHop{Ports: s.HopPorts}}
+		}
+		stream.FinalMask = fm
+	}
+	return outbound{Tag: "proxy", Protocol: "hysteria", Settings: rawSettings, StreamSettings: stream}, nil
 }
 
 // withLoopGuard prepends a rule that blackholes the TUN adapter's reserved

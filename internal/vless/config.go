@@ -62,6 +62,7 @@ type ServerConfig struct {
 	Obfs         string `json:",omitempty"` // "" | "salamander"
 	ObfsPassword string `json:",omitempty"`
 	Insecure     bool   `json:",omitempty"`
+	PinSHA256    string `json:",omitempty"` // server cert SHA-256 (hex, ':' allowed); xray's only way to trust a self-signed cert
 	HopPorts     string `json:",omitempty"` // port-hopping list, e.g. "20000-30000"; "" = none
 
 	// SubID is the owning store.Subscription ID; "" = added by hand.

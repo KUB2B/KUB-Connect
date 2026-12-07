@@ -78,6 +78,13 @@ func TestParseHy2AuthEscaped(t *testing.T) {
 	}
 }
 
+func TestParseHy2Pin(t *testing.T) {
+	c := mustLink(t, "hy2://p@h:443/?insecure=1&pinSHA256=AB:CD")
+	if !c.Insecure || c.PinSHA256 != "AB:CD" {
+		t.Fatalf("got %+v", c)
+	}
+}
+
 func TestParseHy2Insecure(t *testing.T) {
 	if c := mustLink(t, "hy2://p@h:443/?insecure=1"); !c.Insecure {
 		t.Error("insecure=1 → true")

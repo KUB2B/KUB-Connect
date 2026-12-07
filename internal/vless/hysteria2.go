@@ -76,6 +76,7 @@ func parseHysteria2(link string) (*ServerConfig, error) {
 	}
 	cfg.SNI = orDefault(q.Get("sni"), host)
 	cfg.Insecure = q.Get("insecure") == "1" || strings.EqualFold(q.Get("insecure"), "true")
+	cfg.PinSHA256 = q.Get("pinSHA256")
 	if m := q.Get("mport"); m != "" {
 		cfg.HopPorts = m
 	}
