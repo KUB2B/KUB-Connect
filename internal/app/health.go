@@ -7,6 +7,10 @@ import (
 
 const healthInterval = 2 * time.Minute
 
+// healthRetry: one failed check is retried this soon before "fail" is shown,
+// so a transient timeout right after connecting is not a 2-minute false alarm.
+var healthRetry = 15 * time.Second
+
 // HealthDTO says whether the internet is reachable through the VPN.
 type HealthDTO struct {
 	State   string `json:"state"` // "" (not connected) | "checking" | "ok" | "fail"
@@ -26,8 +30,7 @@ func (s *Service) startHealth(probePort int) {
 	s.healthStop, s.healthKick = cancel, kick
 	s.health = HealthDTO{State: "checking"}
 	go func() {
-		t := time.NewTicker(healthInterval)
-		defer t.Stop()
+		failures := 0
 		for {
 			d, err := s.deps.HealthCheck(probePort) // network I/O outside s.mu
 			s.mu.Lock()
@@ -41,21 +44,31 @@ func (s *Service) startHealth(probePort int) {
 				return
 			}
 			prev := s.health.State
-			if err != nil {
+			wait := healthInterval
+			switch {
+			case err == nil:
+				failures = 0
+				s.health = HealthDTO{State: "ok", DelayMs: d.Milliseconds()}
+			case failures == 0 && prev != "fail":
+				failures = 1 // keep the current state, retry soon
+				wait = healthRetry
+			default:
+				failures++
 				s.health = HealthDTO{State: "fail"}
 				if prev != "fail" {
 					s.bus.Append("warning: VPN connected but no internet through the server: " + err.Error())
 				}
-			} else {
-				s.health = HealthDTO{State: "ok", DelayMs: d.Milliseconds()}
 			}
 			s.emitState()
 			s.mu.Unlock()
+			t := time.NewTimer(wait)
 			select {
 			case <-ctx.Done():
+				t.Stop()
 				return
 			case <-t.C:
 			case <-kick:
+				t.Stop()
 			}
 		}
 	}()

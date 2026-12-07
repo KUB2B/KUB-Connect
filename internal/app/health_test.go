@@ -40,6 +40,9 @@ func TestHealthOkAfterConnect(t *testing.T) {
 }
 
 func TestHealthFail(t *testing.T) {
+	prev := healthRetry
+	healthRetry = 10 * time.Millisecond
+	t.Cleanup(func() { healthRetry = prev })
 	svc, _, _ := proxyService(t)
 	svc.deps.HealthCheck = func(int) (time.Duration, error) { return 0, errors.New("timeout") }
 	mustAdd(t, svc, sampleLink)
@@ -109,4 +112,26 @@ func TestConnectSetsProbePort(t *testing.T) {
 	if !strings.Contains(string(captured.XrayJSON), `"probe-in"`) {
 		t.Fatal("no probe inbound")
 	}
+}
+
+// A single failed check is retried soon instead of showing "fail" for the
+// whole healthInterval.
+func TestHealthRetriesSoonAfterFail(t *testing.T) {
+	prev := healthRetry
+	healthRetry = 20 * time.Millisecond
+	t.Cleanup(func() { healthRetry = prev })
+	svc, _, _ := proxyService(t)
+	calls := 0
+	svc.deps.HealthCheck = func(int) (time.Duration, error) {
+		calls++
+		if calls == 1 {
+			return 0, errors.New("transient")
+		}
+		return 40 * time.Millisecond, nil
+	}
+	mustAdd(t, svc, sampleLink)
+	if err := svc.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	waitHealth(t, svc, "ok")
 }

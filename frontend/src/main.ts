@@ -315,7 +315,10 @@ async function pingServer(index: number, key: string) {
     const response = await Ping(index);
     if (!response.ok) return show(response.error || "ошибка", "ping-slow");
     const ms = response.latencyMs;
-    show(`${ms} мс`, ms < 150 ? "ping-fast" : ms <= 400 ? "ping-mid" : "ping-slow", ms);
+    // Hysteria2 is measured as a full HTTP request through the server, not a
+    // TCP connect: it reads higher than a VLESS ping on the same route.
+    const hy2 = current?.servers[index]?.protocol === "hysteria2";
+    show(`${ms} мс${hy2 ? " (HTTP)" : ""}`, ms < 150 ? "ping-fast" : ms <= 400 ? "ping-mid" : "ping-slow", ms);
   } catch {
     show("ошибка", "ping-slow");
   }
@@ -323,7 +326,12 @@ async function pingServer(index: number, key: string) {
 
 // pingAll pings the given servers, at most 4 at a time, then re-renders so
 // the group is sorted by latency.
-async function pingAll(indices: number[]) {
+// groupOrder freezes a subscription group's display order (server keys)
+// after "Пинг всех", so later renders or single pings don't reshuffle rows
+// under the cursor.
+const groupOrder = new Map<string, string[]>();
+
+async function pingAll(subId: string, indices: number[]) {
   if (!current) return;
   const servers = current.servers;
   const queue = indices.map((i) => ({ i, key: serverKey(servers, i) }));
@@ -331,7 +339,20 @@ async function pingAll(indices: number[]) {
     for (let job = queue.shift(); job; job = queue.shift()) await pingServer(job.i, job.key);
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  groupOrder.set(subId, byLatency(servers, indices).map((i) => serverKey(servers, i)));
   if (current) renderServerList(current);
+}
+
+// orderedGroup applies the frozen order; servers not in it keep list order
+// after the sorted ones.
+function orderedGroup(state: State, subId: string, indices: number[]): number[] {
+  const order = groupOrder.get(subId);
+  if (!order) return indices;
+  const pos = (i: number) => {
+    const p = order.indexOf(serverKey(state.servers, i));
+    return p < 0 ? order.length : p;
+  };
+  return indices.map((i, n) => ({ i, n, p: pos(i) })).sort((a, b) => a.p - b.p || a.n - b.n).map((x) => x.i);
 }
 
 // byLatency orders a group: answered by latency, then failed, then unchecked
@@ -460,7 +481,7 @@ function renderServerList(state: State) {
   for (const sub of state.subscriptions ?? []) {
     list.append(subscriptionHeader(sub, state.servers.filter((s) => s.subId === sub.id).length, state.activeAuto === sub.id));
     const group = state.servers.flatMap((server, index) => (server.subId === sub.id ? [index] : []));
-    for (const index of byLatency(state.servers, group)) appendServer(state.servers[index], index);
+    for (const index of orderedGroup(state, sub.id, group)) appendServer(state.servers[index], index);
   }
 }
 
@@ -517,7 +538,7 @@ function subscriptionHeader(sub: Subscription, count: number, autoOn: boolean): 
     pingAllButton.textContent = "Пинг всех";
     pingAllButton.addEventListener("click", () => void withBusy(pingAllButton, () => {
       const indices = (current?.servers ?? []).flatMap((s, i) => (s.subId === sub.id ? [i] : []));
-      return pingAll(indices);
+      return pingAll(sub.id, indices);
     }));
     actions.append(pingAllButton);
     const auto = document.createElement("button");
