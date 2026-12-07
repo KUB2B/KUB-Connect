@@ -4,6 +4,8 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -101,5 +103,35 @@ func TestPingHy2NoRealPing(t *testing.T) {
 	mustAdd(t, svc, "hy2://p@hy.example.com:443#H")
 	if r := svc.Ping(0); r.OK || r.Error == "" {
 		t.Fatalf("result = %+v, want error", r)
+	}
+}
+
+// Two hy2 pings at once must not race for the same probe port (the second
+// xray would fail to bind and report a healthy server as down).
+func TestRealPingSerialized(t *testing.T) {
+	svc, _, _, _ := testDeps(t)
+	var running, peak atomic.Int32
+	svc.deps.RealPing = func([]byte, int) (time.Duration, error) {
+		n := running.Add(1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+		running.Add(-1)
+		return time.Millisecond, nil
+	}
+	mustAdd(t, svc, "hy2://p@a.example.com:443#A")
+	mustAdd(t, svc, "hy2://p@b.example.com:443#B")
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(i int) { defer wg.Done(); svc.Ping(i) }(i)
+	}
+	wg.Wait()
+	if peak.Load() != 1 {
+		t.Fatalf("concurrent real pings = %d, want 1", peak.Load())
 	}
 }

@@ -423,7 +423,7 @@ func (a *App) AddServer(link string) error {
 // realPing runs a throwaway xray from cfg and times a request through it
 // (app.Deps.RealPing; used for Hysteria2, which has no TCP port to dial).
 func realPing(cfg []byte, socksPort int) (time.Duration, error) {
-	inst, err := core.Start(cfg)
+	inst, err := core.StartProbe(cfg) // hands the log back to a running session on Stop
 	if err != nil {
 		return 0, err
 	}

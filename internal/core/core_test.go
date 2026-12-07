@@ -1,9 +1,15 @@
 package core
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
+
+	xlog "github.com/xtls/xray-core/common/log"
 
 	"github.com/zki/vless-client/internal/routing"
 	"github.com/zki/vless-client/internal/vless"
@@ -72,5 +78,40 @@ func TestStartFullCaptureConfig(t *testing.T) {
 		if err := inst.Stop(); err != nil {
 			t.Fatalf("full=%v Stop: %v", full, err)
 		}
+	}
+}
+
+// A probe instance (hysteria2 real ping) must hand xray's process-global log
+// handler back to the running session when it stops; otherwise the session's
+// log goes silent until reconnect.
+func TestProbeRestoresPrimaryLog(t *testing.T) {
+	dir := t.TempDir()
+	logFile := filepath.Join(dir, "xray.log")
+	primaryCfg := fmt.Sprintf(`{"log":{"loglevel":"warning","error":%q},"outbounds":[{"protocol":"freedom"}]}`, logFile)
+	primary, err := Start([]byte(primaryCfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer primary.Stop()
+
+	probe, err := StartProbe([]byte(`{"log":{"loglevel":"warning"},"outbounds":[{"protocol":"freedom"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := probe.Stop(); err != nil {
+		t.Fatal(err)
+	}
+
+	xlog.Record(&xlog.GeneralMessage{Severity: xlog.Severity_Warning, Content: "after-probe-marker"})
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		data, _ := os.ReadFile(logFile)
+		if strings.Contains(string(data), "after-probe-marker") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("primary log lost after probe stop; log:\n%s", data)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/zki/vless-client/internal/netping"
@@ -14,6 +15,8 @@ import (
 )
 
 const pingTimeout = 5 * time.Second
+
+var realPingMu sync.Mutex
 
 // Ping measures TCP connect latency to the server at the given index. The dial
 // runs outside the lock so concurrent pings don't block other operations.
@@ -48,6 +51,10 @@ func (s *Service) realPing(srv *vless.ServerConfig) PingResultDTO {
 	if s.deps.RealPing == nil {
 		return PingResultDTO{Error: "пинг недоступен"}
 	}
+	// One probe at a time: freeSocksPort only checks the port, so two probes
+	// would pick the same one and the second xray would fail to bind.
+	realPingMu.Lock()
+	defer realPingMu.Unlock()
 	port, err := freeSocksPort(socksPort + 1)
 	if err != nil {
 		return PingResultDTO{Error: "нет свободного порта"}
