@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/zki/vless-client/internal/vless"
 )
@@ -42,7 +43,7 @@ func (s *Service) RemoveServer(index int) error {
 		return fmt.Errorf("server index %d out of range", index)
 	}
 	// The running session would keep using a server that no longer exists.
-	if index == s.state.ActiveServer && s.connector != nil {
+	if s.connector != nil && slices.Contains(s.sessionServers(), s.state.Servers[index]) {
 		return fmt.Errorf("сервер используется — сначала отключитесь")
 	}
 	prevServers := append([]*vless.ServerConfig(nil), s.state.Servers...)

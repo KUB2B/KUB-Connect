@@ -155,6 +155,13 @@ func (s *Service) connectLocked() error {
 	} else {
 		s.bus.Append(fmt.Sprintf("connecting: auto, best of %d servers", len(servers)))
 	}
+	for _, sv := range s.state.Servers {
+		if s.state.ActiveAuto != "" && sv.SubID == s.state.ActiveAuto {
+			if err := xrayconf.Check(sv); err != nil {
+				s.bus.Append(fmt.Sprintf("warning: auto skips %s: %v", sv.Name, err))
+			}
+		}
+	}
 	s.setConn(ConnConnecting, "")
 
 	// The default local port is shared with other VLESS clients and can be
@@ -299,10 +306,18 @@ func (s *Service) connectLocked() error {
 func (s *Service) sessionServers() []*vless.ServerConfig {
 	var out []*vless.ServerConfig
 	if s.state.ActiveAuto != "" {
+		var all []*vless.ServerConfig
 		for _, sv := range s.state.Servers {
 			if sv.SubID == s.state.ActiveAuto {
-				out = append(out, sv)
+				all = append(all, sv)
+				// One unusable link must not break the whole balancer.
+				if xrayconf.Check(sv) == nil {
+					out = append(out, sv)
+				}
 			}
+		}
+		if len(out) == 0 {
+			out = all // let Build report the error
 		}
 	}
 	if len(out) == 0 {

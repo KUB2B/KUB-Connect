@@ -214,3 +214,49 @@ func TestAutoStatusNotAuto(t *testing.T) {
 		t.Fatalf("status = %+v", st)
 	}
 }
+
+// I1: one unbuildable server must not break the whole auto session.
+func TestAutoSkipsUnbuildableServer(t *testing.T) {
+	svc, _, captured := proxyService(t)
+	mustAdd(t, svc, newFakeSub(t, linkA, "hy2://p@bad.example.com:443/?insecure=1#BAD", linkB).url())
+	if err := svc.Connect(); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	js := string(captured.XrayJSON)
+	if strings.Contains(js, "bad.example.com") || !strings.Contains(js, "b.example.com") || !strings.Contains(js, `"balancers"`) {
+		t.Fatalf("config: %s", js)
+	}
+}
+
+// I2: a subscription that shrinks to one server leaves auto mode.
+func TestRefreshShrinkToOneClearsAuto(t *testing.T) {
+	svc, _, _ := proxyService(t)
+	sub := newFakeSub(t, linkA, linkB)
+	mustAdd(t, svc, sub.url())
+	sub.set(200, linkC)
+	if err := svc.RefreshSubscription(onlySubID(t, svc)); err != nil {
+		t.Fatal(err)
+	}
+	if st := svc.GetState(); st.ActiveAuto != "" || activeName(svc) != "C" {
+		t.Fatalf("auto=%q active=%q", st.ActiveAuto, activeName(svc))
+	}
+}
+
+// I3: in auto mode a manual server is not in use and can be removed.
+func TestRemoveManualServerWhileAutoConnected(t *testing.T) {
+	svc, _, _ := proxyService(t)
+	mustAdd(t, svc, sampleLink) // index 0
+	mustAdd(t, svc, newFakeSub(t, linkA, linkB).url())
+	if err := svc.SetActiveServer(0); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetAuto(onlySubID(t, svc)); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RemoveServer(0); err != nil {
+		t.Fatalf("RemoveServer: %v", err)
+	}
+}

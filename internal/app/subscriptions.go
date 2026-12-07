@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -128,7 +129,7 @@ func (s *Service) RemoveSubscription(id string) error {
 		return errors.New("подписка не найдена")
 	}
 	active := s.activeServer()
-	inUse := s.state.ActiveAuto == id || (active != nil && active.SubID == id)
+	inUse := slices.ContainsFunc(s.sessionServers(), func(sv *vless.ServerConfig) bool { return sv.SubID == id })
 	if inUse && s.connector != nil {
 		return fmt.Errorf("сервер используется — сначала отключитесь")
 	}
@@ -233,6 +234,10 @@ func (s *Service) applyLocked(sub *store.Subscription, res *subscription.Result,
 		s.state.ActiveServer = indexOf(servers, res.Servers[0])
 	}
 	autoChanged := s.state.ActiveAuto == sub.ID && !sameConfigs(oldSubServers, res.Servers)
+	if s.state.ActiveAuto == sub.ID && len(res.Servers) < 2 {
+		s.state.ActiveAuto = "" // nothing left to balance
+		s.state.ActiveServer = indexOf(servers, res.Servers[0])
+	}
 
 	if err := s.persist(); err != nil {
 		s.state.Servers, s.state.Subscriptions, s.state.ActiveServer, s.state.ActiveAuto = prevServers, prevSubs, prevActive, prevAuto

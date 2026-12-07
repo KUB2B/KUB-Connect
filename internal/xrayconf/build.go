@@ -217,6 +217,13 @@ type ruleJSON struct {
 	Network     string   `json:"network,omitempty"`
 }
 
+// Check reports whether s can be turned into an outbound (e.g. hysteria2
+// insecure=1 without pinSHA256 cannot).
+func Check(s *vless.ServerConfig) error {
+	_, err := buildProxyOutbound(s, false)
+	return err
+}
+
 // Build produces the xray JSON config bytes for one server.
 func Build(s *vless.ServerConfig, p routing.Profile, opts Options) ([]byte, error) {
 	if s == nil {
