@@ -19,11 +19,12 @@ func freeSocksPort(preferred int) (int, error) {
 	if preferred > 0 && portFree(preferred) {
 		return preferred, nil
 	}
-	// The OS hands out a free TCP port; UDP may still be taken on it, so probe
-	// both and retry a few times before giving up.
+	// Take the port from a UDP bind, then check TCP on it: Windows hosts with
+	// Hyper-V/WSL exclude UDP port ranges, so a port handed out for TCP is
+	// often forbidden for UDP ("access permissions"), never the other way here.
 	var last error
 	for i := 0; i < 10; i++ {
-		port, err := freeTCPPort()
+		port, err := freeUDPPort()
 		if err != nil {
 			return 0, err
 		}
@@ -46,6 +47,16 @@ func freeTCPPort() (int, error) {
 	}
 	defer l.Close()
 	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+// freeUDPPort asks the OS for a free loopback UDP port.
+func freeUDPPort() (int, error) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		return 0, fmt.Errorf("find free local port: %w", err)
+	}
+	defer pc.Close()
+	return pc.LocalAddr().(*net.UDPAddr).Port, nil
 }
 
 func portFree(port int) bool { return portCheck(port) == nil }
