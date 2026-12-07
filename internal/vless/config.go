@@ -18,8 +18,20 @@ const (
 	NetworkGRPC Network = "grpc"
 )
 
-// ServerConfig is a parsed vless:// link.
+// Protocol is the proxy protocol of a server.
+type Protocol string
+
+const (
+	ProtocolVLESS     Protocol = "vless"
+	ProtocolHysteria2 Protocol = "hysteria2"
+)
+
+// ServerConfig is a parsed share link (vless:// or hysteria2://).
+// ponytail: one server type for every protocol lives in package vless; rename
+// the package if a third protocol arrives.
 type ServerConfig struct {
+	// Protocol is "" for VLESS (state files written before hysteria2 support).
+	Protocol Protocol `json:",omitempty"`
 	Name     string
 	Host     string
 	Port     int
@@ -45,7 +57,17 @@ type ServerConfig struct {
 	// grpc
 	ServiceName string
 
+	// hysteria2
+	Password     string `json:",omitempty"` // auth
+	Obfs         string `json:",omitempty"` // "" | "salamander"
+	ObfsPassword string `json:",omitempty"`
+	Insecure     bool   `json:",omitempty"`
+	HopPorts     string `json:",omitempty"` // port-hopping list, e.g. "20000-30000"; "" = none
+
 	// SubID is the owning store.Subscription ID; "" = added by hand.
 	// ponytail: storage metadata on the parser type; move into a wrapper when a second protocol lands.
 	SubID string `json:",omitempty"`
 }
+
+// IsHysteria2 reports whether the server speaks Hysteria2.
+func (c *ServerConfig) IsHysteria2() bool { return c.Protocol == ProtocolHysteria2 }
