@@ -686,6 +686,15 @@ function syncTrafficPoll(state: State) {
 
 function renderAutoStatus() {
   if (!current || !current.activeAuto || current.conn !== "connected") return;
+  // The phase can end with an auto-status poll alone (no state event).
+  const power = $("power-btn");
+  if (!verifying(current) && power.classList.contains("connecting")) {
+    power.className = "power connected";
+    $("status-text").textContent = STATUS.connected;
+    $("status-badge").className = `status-badge connected${current.health?.state === "fail" ? " degraded" : ""}`;
+    $("status-badge-text").textContent = STATUS.connected;
+  }
+  renderPhase(current);
   const st = autoStatus;
   const cur = st && st.current >= 0 ? st.servers.find((s) => s.index === st.current) : undefined;
   const srv = cur ? current.servers[cur.index] : undefined;
@@ -735,6 +744,28 @@ function renderSubWarning(state: State) {
   $("sub-warning").classList.toggle("hidden", !text || !!seen);
   $("sub-warning-text").textContent = text;
   $("sub-renew").classList.toggle("hidden", !sub?.webPageUrl);
+}
+
+// verifying: the tunnel is up but not yet proven — the first health check is
+// running, or (Авто) the balancer hasn't measured the servers yet. Shown as
+// an in-between "connecting" phase instead of a premature "Подключено".
+function verifying(state: State): boolean {
+  if (state.conn !== "connected" || state.health?.state === "fail" || state.health?.state === "ok" && !state.activeAuto) return false;
+  if (state.health?.state === "checking") return true;
+  if (!state.activeAuto) return false;
+  const st = autoStatus;
+  // Every server measured and none alive: the phase is over (the health
+  // check reports the failure).
+  const allChecked = st?.servers.length && st.servers.every((s) => s.checked);
+  return !st || (st.current < 0 && !allChecked);
+}
+
+function renderPhase(state: State) {
+  if (!verifying(state)) return;
+  $("power-btn").className = "power connecting"; // stays clickable: disconnect is allowed
+  $("status-text").textContent = "Проверяем подключение…";
+  $("status-badge").className = "status-badge connecting";
+  $("status-badge-text").textContent = "Проверка";
 }
 
 function render(state: State) {
@@ -788,6 +819,7 @@ function render(state: State) {
   $("home-announce").textContent = homeSub?.announce ?? "";
   $("home-announce").classList.toggle("hidden", !homeSub?.announce);
   renderSubWarning(state);
+  renderPhase(state);
   syncAutoPoll(state);
   syncTrafficPoll(state);
   $<HTMLInputElement>("tg-toggle").checked = state.profile.telegram;
