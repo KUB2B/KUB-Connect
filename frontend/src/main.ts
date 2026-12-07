@@ -1,6 +1,7 @@
 import "./style.css";
 import {
   AddServer,
+  AutoStatus,
   CheckUpdate,
   Connect,
   Disconnect,
@@ -16,6 +17,7 @@ import {
   RemoveServer,
   RemoveSubscription,
   SetActiveServer,
+  SetAuto,
   UpdateProfile,
   UpdateSettings,
 } from "../wailsjs/go/main/App";
@@ -66,6 +68,7 @@ type State = {
   servers: Server[];
   subscriptions: Subscription[];
   activeServer: number;
+  activeAuto: string;
   profile: Profile;
   settings: Settings;
   conn: string;
@@ -297,7 +300,7 @@ function renderServerList(state: State) {
   const appendServer = (server: Server, index: number) => {
     const key = serverKey(state.servers, index);
     const item = document.createElement("li");
-    item.className = `server-item${index === state.activeServer ? " active" : ""}`;
+    item.className = `server-item${index === state.activeServer && !state.activeAuto ? " active" : ""}`;
 
     const info = document.createElement("div");
     info.className = "server-info";
@@ -326,7 +329,12 @@ function renderServerList(state: State) {
     const actions = document.createElement("div");
     actions.className = "server-actions";
     let select: HTMLElement;
-    if (index === state.activeServer) {
+    if (state.activeAuto && server.subId === state.activeAuto) {
+      select = document.createElement("span");
+      select.className = "auto-dot";
+      select.dataset.autoIndex = String(index);
+      select.title = "не проверен";
+    } else if (index === state.activeServer) {
       select = document.createElement("span");
       select.className = "server-active-label";
       select.textContent = "Выбран";
@@ -414,7 +422,7 @@ function renderServerList(state: State) {
 
   state.servers.forEach((server, index) => { if (!server.subId) appendServer(server, index); });
   for (const sub of state.subscriptions ?? []) {
-    list.append(subscriptionHeader(sub, state.servers.filter((s) => s.subId === sub.id).length));
+    list.append(subscriptionHeader(sub, state.servers.filter((s) => s.subId === sub.id).length, state.activeAuto === sub.id));
     state.servers.forEach((server, index) => { if (server.subId === sub.id) appendServer(server, index); });
   }
 }
@@ -432,7 +440,7 @@ function formatDate(unix: number, withTime: boolean): string {
     : d.toLocaleDateString("ru-RU");
 }
 
-function subscriptionHeader(sub: Subscription, count: number): HTMLLIElement {
+function subscriptionHeader(sub: Subscription, count: number, autoOn: boolean): HTMLLIElement {
   const item = document.createElement("li");
   item.className = `sub-header${sub.lastError ? " has-error" : ""}`;
 
@@ -450,6 +458,18 @@ function subscriptionHeader(sub: Subscription, count: number): HTMLLIElement {
 
   const actions = document.createElement("div");
   actions.className = "server-actions";
+  if (count >= 2) {
+    const auto = document.createElement("button");
+    auto.type = "button";
+    auto.className = `button server-action${autoOn ? " auto-on" : ""}`;
+    auto.textContent = "Авто";
+    auto.title = autoOn ? "Выключить автовыбор" : "Автоматически выбирать рабочий сервер";
+    auto.setAttribute("aria-pressed", String(autoOn));
+    auto.addEventListener("click", () => void withBusy(auto, async () => {
+      try { await SetAuto(autoOn ? "" : sub.id); } catch (error) { showGlobalError(`Авто: ${errorText(error)}`); }
+    }));
+    actions.append(auto);
+  }
   const refresh = document.createElement("button");
   refresh.type = "button";
   refresh.className = "button server-action";
@@ -522,6 +542,47 @@ function subscriptionHeader(sub: Subscription, count: number): HTMLLIElement {
   return item;
 }
 
+type AutoStatusView = { active: boolean; current: number; servers: { index: number; alive: boolean; delayMs: number; checked: boolean }[] };
+let autoStatus: AutoStatusView | null = null;
+let autoTimer = 0;
+
+// Polls the balancer's health checks while an auto session is live.
+function syncAutoPoll(state: State) {
+  const want = !!state.activeAuto && state.conn === "connected";
+  if (!want) {
+    window.clearInterval(autoTimer);
+    autoTimer = 0;
+    autoStatus = null;
+    return;
+  }
+  renderAutoStatus();
+  if (autoTimer) return;
+  const poll = async () => {
+    try { autoStatus = await AutoStatus(); } catch { autoStatus = null; }
+    renderAutoStatus();
+  };
+  autoTimer = window.setInterval(() => void poll(), 5000);
+  void poll();
+}
+
+function renderAutoStatus() {
+  if (!current || !current.activeAuto || current.conn !== "connected") return;
+  const st = autoStatus;
+  const cur = st && st.current >= 0 ? st.servers.find((s) => s.index === st.current) : undefined;
+  const srv = cur ? current.servers[cur.index] : undefined;
+  $("status-description").textContent = srv && cur
+    ? `Авто · сейчас через ${srv.name || srv.host} · ${cur.delayMs} мс`
+    : "Авто · проверяем серверы…";
+  document.querySelectorAll<HTMLElement>(".auto-dot").forEach((dot) => {
+    const info = st?.servers.find((s) => s.index === Number(dot.dataset.autoIndex));
+    const state = !info?.checked ? "unknown" : info.alive ? "alive" : "dead";
+    dot.className = `auto-dot ${state}`;
+    const here = st?.current === Number(dot.dataset.autoIndex);
+    dot.textContent = here ? "трафик идёт здесь" : "";
+    dot.title = state === "alive" ? `работает · ${info!.delayMs} мс` : state === "dead" ? "нет ответа" : "не проверен";
+  });
+}
+
 function render(state: State) {
   const power = $<HTMLButtonElement>("power-btn");
   power.className = `power ${state.conn}`;
@@ -551,14 +612,17 @@ function render(state: State) {
     for (const sub of state.subscriptions ?? []) {
       const group = document.createElement("optgroup");
       group.label = sub.name || sub.host;
+      const subServers = state.servers.filter((s) => s.subId === sub.id).length;
+      if (subServers >= 2) group.append(new Option(`Авто — ${sub.name || sub.host} (лучший из ${subServers})`, `auto:${sub.id}`));
       state.servers.forEach((server, index) => { if (server.subId === sub.id) group.append(option(server, index)); });
       serverSelect.append(group);
     }
-    serverSelect.value = String(state.activeServer);
+    serverSelect.value = state.activeAuto ? `auto:${state.activeAuto}` : String(state.activeServer);
     serverSelect.disabled = false;
   }
 
   renderServerList(state);
+  syncAutoPoll(state);
   $<HTMLInputElement>("tg-toggle").checked = state.profile.telegram;
   $<HTMLInputElement>("ru-toggle").checked = state.profile.forceRUDirect;
   document.querySelectorAll<HTMLInputElement>("#preset-list input[data-preset]").forEach((checkbox) => {
@@ -942,13 +1006,15 @@ function wire() {
 
   $<HTMLSelectElement>("server-select").addEventListener("change", async (event) => {
     const select = event.currentTarget as HTMLSelectElement;
+    const auto = select.value.startsWith("auto:") ? select.value.slice(5) : "";
     const index = Number.parseInt(select.value, 10);
-    if (!current || index < 0) return;
+    if (!current || (!auto && index < 0)) return;
     select.disabled = true;
     try {
-      await SetActiveServer(index);
+      if (auto) await SetAuto(auto);
+      else await SetActiveServer(index);
     } catch (error) {
-      select.value = String(current.activeServer);
+      select.value = current.activeAuto ? `auto:${current.activeAuto}` : String(current.activeServer);
       showGlobalError(`Не удалось выбрать сервер: ${errorText(error)}`);
     } finally {
       select.disabled = false;

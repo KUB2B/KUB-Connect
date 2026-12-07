@@ -6,6 +6,10 @@ export function AddServer(arg1) {
   return window['go']['main']['App']['AddServer'](arg1);
 }
 
+export function AutoStatus() {
+  return window['go']['main']['App']['AutoStatus']();
+}
+
 export function CheckUpdate() {
   return window['go']['main']['App']['CheckUpdate']();
 }
@@ -64,6 +68,10 @@ export function RemoveSubscription(arg1) {
 
 export function SetActiveServer(arg1) {
   return window['go']['main']['App']['SetActiveServer'](arg1);
+}
+
+export function SetAuto(arg1) {
+  return window['go']['main']['App']['SetAuto'](arg1);
 }
 
 export function UpdateProfile(arg1) {
