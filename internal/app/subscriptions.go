@@ -17,7 +17,9 @@ import (
 	"github.com/zki/vless-client/internal/vless"
 )
 
-const defaultSubInterval = 24 * time.Hour
+// subMinAge: a subscription fetched this recently is skipped, so a
+// connect → refresh → reconnect chain doesn't hit the panel twice in a row.
+const subMinAge = time.Minute
 
 // isSubscriptionURL reports whether input should be treated as a subscription
 // rather than a share link.
@@ -101,17 +103,15 @@ func (s *Service) RefreshSubscription(id string) error {
 	return s.applyLocked(sub, res, false)
 }
 
-// RefreshStale refreshes every subscription whose update interval has passed
-// by now. Errors are recorded on the subscriptions, not returned.
+// RefreshStale re-downloads every subscription not fetched within subMinAge
+// of now — called at startup, after each connect and periodically, so the
+// user never has to refresh by hand. Errors are recorded on the
+// subscriptions, not returned.
 func (s *Service) RefreshStale(now time.Time) {
 	s.mu.Lock()
 	var due []string
 	for _, sub := range s.state.Subscriptions {
-		every := defaultSubInterval
-		if sub.IntervalHours > 0 {
-			every = time.Duration(sub.IntervalHours) * time.Hour
-		}
-		if now.Sub(sub.UpdatedAt) >= every {
+		if now.Sub(sub.UpdatedAt) >= subMinAge {
 			due = append(due, sub.ID)
 		}
 	}

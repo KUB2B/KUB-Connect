@@ -304,6 +304,7 @@ func (s *Service) connectLocked() error {
 		s.startNetWatch(bindIface)
 	}
 	s.bus.Append("connected")
+	go s.RefreshStale(time.Now()) // fresh server list; may reconnect if it changed
 	if probe > 0 {
 		s.startHealth(probe)
 	}

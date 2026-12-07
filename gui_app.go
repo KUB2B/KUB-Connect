@@ -186,11 +186,11 @@ func (a *App) startup(ctx context.Context) {
 	// macOS; keep it off the startup path so the window appears promptly.
 	go a.svc.ReconcileAutostart()
 
-	// Subscriptions: refresh stale ones now, then check hourly. Each one's own
-	// interval (provider header or 24h) decides whether it is actually fetched.
+	// Subscriptions: refresh now and every 30 min (also after each connect,
+	// see Service.connectLocked) — there is no manual refresh button.
 	go func() {
 		a.svc.RefreshStale(time.Now())
-		t := time.NewTicker(time.Hour)
+		t := time.NewTicker(30 * time.Minute)
 		defer t.Stop()
 		for {
 			select {

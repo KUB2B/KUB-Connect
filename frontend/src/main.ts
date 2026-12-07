@@ -14,7 +14,6 @@ import {
   Presets,
   QuitApp,
   RelaunchElevated,
-  RefreshSubscription,
   RemoveServer,
   RemoveSubscription,
   SetActiveServer,
@@ -552,14 +551,6 @@ function subscriptionHeader(sub: Subscription, count: number, autoOn: boolean): 
     }));
     actions.append(auto);
   }
-  const refresh = document.createElement("button");
-  refresh.type = "button";
-  refresh.className = "button server-action";
-  refresh.textContent = "Обновить";
-  // A failed refresh is recorded on the subscription and shown via state.
-  refresh.addEventListener("click", () => void withBusy(refresh, async () => {
-    try { await RefreshSubscription(sub.id); } catch { /* shown as sub.lastError */ }
-  }));
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "button server-action";
@@ -585,7 +576,7 @@ function subscriptionHeader(sub: Subscription, count: number, autoOn: boolean): 
       }
     });
   });
-  actions.append(refresh, remove);
+  actions.append(remove);
   top.append(copy, actions);
   item.append(top);
 

@@ -233,18 +233,42 @@ func TestRemoveSubscriptionDropsOnlyItsServers(t *testing.T) {
 	}
 }
 
-func TestRefreshStaleRespectsInterval(t *testing.T) {
+func TestRefreshStaleSkipsJustUpdated(t *testing.T) {
 	svc, _, _, _ := testDeps(t)
 	sub := newFakeSub(t, linkA)
 	mustAdd(t, svc, sub.url())
 	hits := sub.hits.Load()
-	svc.RefreshStale(time.Now().Add(time.Hour))
+	svc.RefreshStale(time.Now().Add(30 * time.Second))
 	if sub.hits.Load() != hits {
-		t.Fatal("fresh subscription must not be fetched")
+		t.Fatal("a subscription updated seconds ago must not be fetched again")
 	}
-	svc.RefreshStale(time.Now().Add(25 * time.Hour))
+	// The provider interval no longer delays refreshes: minutes are enough.
+	svc.RefreshStale(time.Now().Add(2 * time.Minute))
 	if sub.hits.Load() != hits+1 {
-		t.Fatal("stale subscription must be fetched")
+		t.Fatal("subscription must be fetched")
+	}
+}
+
+func TestConnectRefreshesSubscriptions(t *testing.T) {
+	svc, _, _, _ := testDeps(t)
+	if err := svc.UpdateSettings(SettingsDTO{Mode: "proxy"}); err != nil {
+		t.Fatal(err)
+	}
+	sub := newFakeSub(t, linkA)
+	mustAdd(t, svc, sub.url())
+	svc.mu.Lock()
+	svc.state.Subscriptions[0].UpdatedAt = time.Now().Add(-time.Hour)
+	svc.mu.Unlock()
+	hits := sub.hits.Load()
+	if err := svc.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for sub.hits.Load() == hits {
+		if time.Now().After(deadline) {
+			t.Fatal("connect must refresh subscriptions in the background")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
