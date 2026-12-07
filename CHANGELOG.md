@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.9.0 — 2026-12-07
 
 ### Новое
 - VLESS через XHTTP: ссылки с `type=xhttp` (и старым `splithttp`) —
