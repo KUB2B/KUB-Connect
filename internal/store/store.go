@@ -73,7 +73,10 @@ type Subscription struct {
 	Total     int64     `json:"total"`
 	Expire    int64     `json:"expire"`
 	// IntervalHours is the provider's profile-update-interval; 0 = default.
-	IntervalHours int `json:"intervalHours"`
+	IntervalHours int    `json:"intervalHours"`
+	SupportURL    string `json:"supportUrl,omitempty"`
+	WebPageURL    string `json:"webPageUrl,omitempty"`
+	Announce      string `json:"announce,omitempty"`
 }
 
 // State is the full persisted application state.

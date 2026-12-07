@@ -203,6 +203,9 @@ export namespace app {
 	    download: number;
 	    total: number;
 	    expire: number;
+	    supportUrl: string;
+	    webPageUrl: string;
+	    announce: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SubscriptionDTO(source);
@@ -220,6 +223,9 @@ export namespace app {
 	        this.download = source["download"];
 	        this.total = source["total"];
 	        this.expire = source["expire"];
+	        this.supportUrl = source["supportUrl"];
+	        this.webPageUrl = source["webPageUrl"];
+	        this.announce = source["announce"];
 	    }
 	}
 	export class StateDTO {

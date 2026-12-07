@@ -275,3 +275,19 @@ func TestRefreshPrefersExactMatchForActive(t *testing.T) {
 		t.Fatalf("active = %q, want V2", got)
 	}
 }
+
+func TestApplyCopiesProviderInfo(t *testing.T) {
+	svc, _, _, _ := testDeps(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("support-url", "https://t.me/help")
+		w.Header().Set("profile-web-page-url", "javascript:alert(1)")
+		w.Header().Set("announce", "Привет")
+		w.Write([]byte(linkA))
+	}))
+	defer srv.Close()
+	mustAdd(t, svc, srv.URL+"/sub/x")
+	s := svc.GetState().Subscriptions[0]
+	if s.SupportURL != "https://t.me/help" || s.WebPageURL != "" || s.Announce != "Привет" {
+		t.Fatalf("dto = %+v", s)
+	}
+}

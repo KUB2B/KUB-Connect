@@ -42,7 +42,12 @@ type Info struct {
 	Upload, Download, Total int64
 	Expire                  int64         // unix seconds, 0 = none
 	UpdateInterval          time.Duration // 0 = not set
+	SupportURL              string        // support-url, only safe schemes
+	WebPageURL              string        // profile-web-page-url, only safe schemes
+	Announce                string        // provider message, ≤ maxAnnounce runes
 }
+
+const maxAnnounce = 200
 
 // Result is a decoded subscription.
 type Result struct {
@@ -95,6 +100,9 @@ func Fetch(ctx context.Context, rawURL, version string) (*Result, error) {
 	res := &Result{Servers: servers, Skipped: skipped}
 	res.Info.Title = decodeTitle(resp.Header.Get("profile-title"))
 	res.Info.Upload, res.Info.Download, res.Info.Total, res.Info.Expire = parseUserInfo(resp.Header.Get("subscription-userinfo"))
+	res.Info.SupportURL = safeLink(resp.Header.Get("support-url"))
+	res.Info.WebPageURL = safeLink(resp.Header.Get("profile-web-page-url"))
+	res.Info.Announce = cleanAnnounce(decodeTitle(resp.Header.Get("announce")))
 	if h, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("profile-update-interval"))); err == nil && h > 0 {
 		res.Info.UpdateInterval = time.Duration(h) * time.Hour
 	}
@@ -124,6 +132,37 @@ func Decode(body []byte) (servers []*vless.ServerConfig, skipped int) {
 		}
 	}
 	return servers, skipped
+}
+
+// safeLink keeps a provider link only with a scheme that is safe to open
+// from the UI (no javascript:, file:, …).
+func safeLink(raw string) string {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https", "http":
+		if u.Host == "" {
+			return ""
+		}
+	case "tg":
+		if u.Host == "" && u.Opaque == "" {
+			return ""
+		}
+	default:
+		return ""
+	}
+	return raw
+}
+
+func cleanAnnounce(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > maxAnnounce {
+		s = string(r[:maxAnnounce])
+	}
+	return s
 }
 
 func decodeTitle(h string) string {

@@ -152,3 +152,42 @@ func TestDecodeMixedVlessHy2(t *testing.T) {
 		t.Fatal("second server must be hysteria2")
 	}
 }
+
+func TestFetchProviderHeaders(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("support-url", "https://t.me/help")
+		w.Header().Set("profile-web-page-url", "https://panel.example.com/me")
+		w.Header().Set("announce", "base64:"+base64.StdEncoding.EncodeToString([]byte("DE на обслуживании")))
+		w.Write([]byte(plain))
+	}))
+	defer srv.Close()
+	res, err := Fetch(context.Background(), srv.URL, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Info.SupportURL != "https://t.me/help" || res.Info.WebPageURL != "https://panel.example.com/me" || res.Info.Announce != "DE на обслуживании" {
+		t.Fatalf("info = %+v", res.Info)
+	}
+}
+
+func TestSafeLink(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://x.example":        "https://x.example",
+		" http://x.example/p ":     "http://x.example/p",
+		"tg://resolve?domain=help": "tg://resolve?domain=help",
+		"javascript:alert(1)":      "",
+		"file:///etc/passwd":       "",
+		"https://":                 "",
+		"":                         "",
+	} {
+		if got := safeLink(in); got != want {
+			t.Errorf("safeLink(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAnnounceTruncated(t *testing.T) {
+	if got := []rune(cleanAnnounce(strings.Repeat("я", 300))); len(got) != 200 {
+		t.Fatalf("len = %d", len(got))
+	}
+}

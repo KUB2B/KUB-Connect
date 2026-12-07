@@ -224,6 +224,7 @@ func (s *Service) applyLocked(sub *store.Subscription, res *subscription.Result,
 	sub.Skipped = res.Skipped
 	sub.Upload, sub.Download, sub.Total, sub.Expire = res.Info.Upload, res.Info.Download, res.Info.Total, res.Info.Expire
 	sub.IntervalHours = int(res.Info.UpdateInterval / time.Hour)
+	sub.SupportURL, sub.WebPageURL, sub.Announce = res.Info.SupportURL, res.Info.WebPageURL, res.Info.Announce
 	if isNew {
 		s.state.Subscriptions = append(append([]*store.Subscription(nil), s.state.Subscriptions...), sub)
 	}

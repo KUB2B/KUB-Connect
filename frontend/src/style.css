@@ -400,3 +400,5 @@ body.is-loading .connection-card, body.is-loading .session-summary { opacity: .7
 .status-badge.connected.degraded { color: var(--warn); }
 .health-help { margin: 6px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; color: var(--muted); font-size: .72rem; }
 .link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
+.sub-announce { display: block; margin-top: 4px; color: var(--warn); font-size: .7rem; white-space: pre-line; }
+#home-announce { margin: 8px 2px 0; }

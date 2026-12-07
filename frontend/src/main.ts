@@ -56,6 +56,9 @@ type Subscription = {
   download: number;
   total: number;
   expire: number;
+  supportUrl: string;
+  webPageUrl: string;
+  announce: string;
 };
 type Caps = {
   os: string;
@@ -457,9 +460,24 @@ function subscriptionHeader(sub: Subscription, count: number, autoOn: boolean): 
   if (sub.skipped > 0) parts.push(`пропущено: ${sub.skipped} (не поддерживаются)`);
   meta.textContent = parts.join(" · ");
   copy.append(title, meta);
+  if (sub.announce) {
+    const announce = document.createElement("small");
+    announce.className = "sub-announce";
+    announce.textContent = sub.announce;
+    copy.append(announce);
+  }
 
   const actions = document.createElement("div");
   actions.className = "server-actions";
+  for (const [label, url] of [["Поддержка", sub.supportUrl], ["Кабинет", sub.webPageUrl]] as const) {
+    if (!url) continue;
+    const link = document.createElement("button");
+    link.type = "button";
+    link.className = "button server-action";
+    link.textContent = label;
+    link.addEventListener("click", () => BrowserOpenURL(url));
+    actions.append(link);
+  }
   if (count >= 2) {
     const auto = document.createElement("button");
     auto.type = "button";
@@ -587,6 +605,13 @@ function renderAutoStatus() {
   });
 }
 
+// activeSubscription is the subscription the session uses (auto or the
+// selected server's), if any.
+function activeSubscription(state: State): Subscription | undefined {
+  const id = state.activeAuto || state.servers[state.activeServer]?.subId;
+  return id ? (state.subscriptions ?? []).find((s) => s.id === id) : undefined;
+}
+
 function render(state: State) {
   const power = $<HTMLButtonElement>("power-btn");
   power.className = `power ${state.conn}`;
@@ -634,6 +659,9 @@ function render(state: State) {
   }
 
   renderServerList(state);
+  const homeSub = activeSubscription(state);
+  $("home-announce").textContent = homeSub?.announce ?? "";
+  $("home-announce").classList.toggle("hidden", !homeSub?.announce);
   syncAutoPoll(state);
   $<HTMLInputElement>("tg-toggle").checked = state.profile.telegram;
   $<HTMLInputElement>("ru-toggle").checked = state.profile.forceRUDirect;

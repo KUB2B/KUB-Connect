@@ -134,16 +134,19 @@ type ServerDTO struct {
 // SubscriptionDTO is a subscription as shown in the UI. It never carries the
 // URL: that holds the access token.
 type SubscriptionDTO struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Host      string `json:"host"`
-	LastError string `json:"lastError"`
-	UpdatedAt int64  `json:"updatedAt"` // unix seconds, last successful refresh
-	Skipped   int    `json:"skipped"`
-	Upload    int64  `json:"upload"`
-	Download  int64  `json:"download"`
-	Total     int64  `json:"total"`  // bytes, 0 = unlimited/unknown
-	Expire    int64  `json:"expire"` // unix seconds, 0 = none
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Host       string `json:"host"`
+	LastError  string `json:"lastError"`
+	UpdatedAt  int64  `json:"updatedAt"` // unix seconds, last successful refresh
+	Skipped    int    `json:"skipped"`
+	Upload     int64  `json:"upload"`
+	Download   int64  `json:"download"`
+	Total      int64  `json:"total"`  // bytes, 0 = unlimited/unknown
+	Expire     int64  `json:"expire"` // unix seconds, 0 = none
+	SupportURL string `json:"supportUrl"`
+	WebPageURL string `json:"webPageUrl"`
+	Announce   string `json:"announce"`
 }
 
 // ProfileDTO mirrors routing.Profile for the frontend.
@@ -220,16 +223,19 @@ func serverDTO(s *vless.ServerConfig) ServerDTO {
 
 func subscriptionDTO(s *store.Subscription) SubscriptionDTO {
 	return SubscriptionDTO{
-		ID:        s.ID,
-		Name:      s.Name,
-		Host:      subHost(s.URL),
-		LastError: s.LastError,
-		UpdatedAt: s.UpdatedAt.Unix(),
-		Skipped:   s.Skipped,
-		Upload:    s.Upload,
-		Download:  s.Download,
-		Total:     s.Total,
-		Expire:    s.Expire,
+		ID:         s.ID,
+		Name:       s.Name,
+		Host:       subHost(s.URL),
+		LastError:  s.LastError,
+		UpdatedAt:  s.UpdatedAt.Unix(),
+		Skipped:    s.Skipped,
+		Upload:     s.Upload,
+		Download:   s.Download,
+		Total:      s.Total,
+		Expire:     s.Expire,
+		SupportURL: s.SupportURL,
+		WebPageURL: s.WebPageURL,
+		Announce:   s.Announce,
 	}
 }
 
