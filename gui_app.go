@@ -18,9 +18,11 @@ import (
 
 	"github.com/zki/vless-client/internal/app"
 	"github.com/zki/vless-client/internal/autostart"
+	"github.com/zki/vless-client/internal/core"
 	"github.com/zki/vless-client/internal/firewall"
 	"github.com/zki/vless-client/internal/geoassets"
 	"github.com/zki/vless-client/internal/netcfg"
+	"github.com/zki/vless-client/internal/netping"
 	"github.com/zki/vless-client/internal/privilege"
 	"github.com/zki/vless-client/internal/store"
 	"github.com/zki/vless-client/internal/sysproxy"
@@ -145,6 +147,7 @@ func (a *App) startup(ctx context.Context) {
 		Autostart:           autostart.New(),
 		OS:                  runtime.GOOS,
 		Version:             version,
+		RealPing:            realPing,
 	})
 	if err != nil {
 		log.Printf("init service: %v", err)
@@ -416,6 +419,18 @@ func (a *App) AddServer(link string) error {
 	}
 	return svc.AddServer(link)
 }
+
+// realPing runs a throwaway xray from cfg and times a request through it
+// (app.Deps.RealPing; used for Hysteria2, which has no TCP port to dial).
+func realPing(cfg []byte, socksPort int) (time.Duration, error) {
+	inst, err := core.Start(cfg)
+	if err != nil {
+		return 0, err
+	}
+	defer inst.Stop()
+	return netping.ViaProxy(fmt.Sprintf("127.0.0.1:%d", socksPort), "https://www.gstatic.com/generate_204", 8*time.Second)
+}
+
 func (a *App) RefreshSubscription(id string) error {
 	svc, err := a.service()
 	if err != nil {

@@ -3,7 +3,9 @@ package app
 import (
 	"net"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/zki/vless-client/internal/vless"
 )
@@ -74,5 +76,30 @@ func TestPingUnreachableServer(t *testing.T) {
 	r := svc.Ping(0)
 	if r.OK || r.Error == "" {
 		t.Errorf("want not-ok with error, got %+v", r)
+	}
+}
+
+func TestPingHy2UsesRealPing(t *testing.T) {
+	svc, _, _, _ := testDeps(t)
+	var gotJSON []byte
+	svc.deps.RealPing = func(cfg []byte, port int) (time.Duration, error) {
+		gotJSON = cfg
+		return 123 * time.Millisecond, nil
+	}
+	mustAdd(t, svc, "hy2://p@hy.example.com:443#H")
+	r := svc.Ping(0)
+	if !r.OK || r.LatencyMs != 123 {
+		t.Fatalf("result = %+v", r)
+	}
+	if !strings.Contains(string(gotJSON), `"protocol":"hysteria"`) {
+		t.Fatalf("real ping got non-hysteria config: %s", gotJSON)
+	}
+}
+
+func TestPingHy2NoRealPing(t *testing.T) {
+	svc, _, _, _ := testDeps(t)
+	mustAdd(t, svc, "hy2://p@hy.example.com:443#H")
+	if r := svc.Ping(0); r.OK || r.Error == "" {
+		t.Fatalf("result = %+v, want error", r)
 	}
 }

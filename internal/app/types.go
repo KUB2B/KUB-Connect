@@ -5,6 +5,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/zki/vless-client/internal/routing"
 	"github.com/zki/vless-client/internal/store"
 	"github.com/zki/vless-client/internal/vless"
@@ -104,6 +106,10 @@ type Deps struct {
 	// Autostart registers launch-on-login (autostart.New()). Nil is treated as
 	// unsupported, so tests need not set it.
 	Autostart AutostartManager
+	// RealPing starts a throwaway xray from xrayJSON (SOCKS inbound on
+	// socksPort) and measures an HTTP round trip through it. Used for servers a
+	// TCP dial can't probe (Hysteria2 is UDP-only). Nil = unsupported.
+	RealPing func(xrayJSON []byte, socksPort int) (time.Duration, error)
 	// OS is the runtime GOOS, surfaced to the frontend via Caps.
 	OS string
 	// Version is the build version string, surfaced to the frontend via Caps.
