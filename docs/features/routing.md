@@ -25,7 +25,8 @@ Meta). `internal/core/geodata_test.go` проверяет, что все кат�
 
 ## Приоритет правил xray
 
-`category-ru`/`geoip:ru` → direct (форсировано) → `geoip:private` → direct →
+loop-guard TUN-подсети → block → fake-IP `198.18.0.0/15` → direct (см.
+[tun-mode.md](tun-mode.md)) → `category-ru`/`geoip:ru` → direct (форсировано) → `geoip:private` → direct →
 Telegram → proxy → кастомные (домены/IP пользователя) → proxy → catch-all →
 direct (whitelist) / proxy (full-tunnel).
 

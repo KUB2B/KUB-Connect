@@ -30,8 +30,8 @@ TUN — режим полного перехвата трафика через �
   пресеты и свои домены под правило не попадают — их адреса заранее
   неизвестны. В full-tunnel и на Windows недоступен (переключатель скрыт).
 - `internal/xrayconf` — loop-guard: блокирует исходящие в TUN-подсеть
-  (`routing.TUNReservedCIDR`), чтобы xray не редиалил сам себя через
-  on-link-маршрут адаптера.
+  (`routing.TUNReservedCIDR` = `192.0.2.0/30`, адаптер `192.0.2.1`), чтобы
+  xray не редиалил сам себя через on-link-маршрут адаптера.
 
 ## Модель маршрутизации в TUN
 
@@ -50,6 +50,13 @@ TUN — режим полного перехвата трафика через �
   через тот же адаптер → флуд UDP-потоков → рост RAM/CPU, Telegram
   «умирает». Фикс: узкий префикс адаптера (`/30`) + явный loop-guard в
   `xrayconf`, блокирующий `routing.TUNReservedCIDR`.
+- **Fake-IP DNS на роутере** (Clash/Mihomo/sing-box/podkop): роутер отвечает
+  адресами из `198.18.0.0/15`. Раньше TUN жил в этом же диапазоне, и
+  loop-guard блокировал весь `/15` → все такие сайты падали с
+  `ERR_CONNECTION_CLOSED` (в Proxy тоже: Chrome/Edge читают `socks=` из
+  WinINet как SOCKS4 и резолвят DNS сами). Сейчас TUN в `192.0.2.0/30`, а
+  `routing.FakeIPCIDR` → direct (на роутер) сразу после loop-guard: VPN-сервер
+  fake-IP не знает, `routeOnly` оставляет в dest именно его.
 - **Sniffing без `routeOnly`**: `destOverride` без `routeOnly=true` подменяет
   реальный dest сниффленным SNI — ломает MTProto (Telegram шлёт
   fake-TLS/обфусцированный handshake, sniffing путает его с реальным SNI).

@@ -76,6 +76,13 @@
         "type": "field",
         "outboundTag": "block",
         "ip": [
+          "192.0.2.0/30"
+        ]
+      },
+      {
+        "type": "field",
+        "outboundTag": "direct",
+        "ip": [
           "198.18.0.0/15"
         ]
       },

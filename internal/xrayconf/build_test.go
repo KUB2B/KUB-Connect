@@ -293,11 +293,12 @@ func TestBuildBlockIPv6(t *testing.T) {
 		t.Errorf("whitelist config without BlockIPv6 must not block IPv6: %s", s)
 	}
 
-	// With the option: loop guard first, IPv6 block second, before any direct rule.
+	// With the option: loop guard, fake-IP direct (IPv4 only), then the IPv6
+	// block, before any other direct rule.
 	rules := rulesOf(Options{BlockIPv6: true})
-	second := rules[1].(map[string]any)
-	if second["outboundTag"] != "block" || fmt.Sprint(second["ip"]) != "[::/0]" {
-		t.Errorf("rule[1] = %v, want block ::/0", second)
+	third := rules[2].(map[string]any)
+	if third["outboundTag"] != "block" || fmt.Sprint(third["ip"]) != "[::/0]" {
+		t.Errorf("rule[2] = %v, want block ::/0", third)
 	}
 }
 
@@ -318,5 +319,43 @@ func TestBuildWebSocketHost(t *testing.T) {
 	}
 	if strings.Contains(s, `"headers"`) {
 		t.Errorf("ws config must not use headers for Host (deprecated in xray): %s", s)
+	}
+}
+
+// A LAN resolver in fake-IP mode (Clash/Mihomo/sing-box on the router) answers
+// with 198.18.0.0/15 addresses. They must reach that router directly — never
+// the blackhole, and never the VPN server, which cannot know them — in both
+// routing models.
+func TestBuildFakeIPGoesDirect(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		p := routing.Default()
+		p.Full = full
+		got, err := Build(sampleServer(), p, Options{SocksPort: 10808, BlockIPv6: true})
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		var cfg struct {
+			Routing struct {
+				Rules []ruleJSON `json:"rules"`
+			} `json:"routing"`
+		}
+		if err := json.Unmarshal(got, &cfg); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		// First rule with an IP list that covers the fake-IP pool decides.
+		var tag string
+		for _, r := range cfg.Routing.Rules {
+			for _, ip := range r.IP {
+				if ip == routing.FakeIPCIDR || ip == "198.18.0.0/15" {
+					tag = r.OutboundTag
+				}
+			}
+			if tag != "" {
+				break
+			}
+		}
+		if tag != routing.OutboundDirect {
+			t.Errorf("full=%v: fake-IP pool -> %q, want direct", full, tag)
+		}
 	}
 }

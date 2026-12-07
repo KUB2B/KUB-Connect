@@ -7,12 +7,18 @@ const (
 	OutboundBlock  = "block"
 )
 
-// TUNReservedCIDR is the RFC 2544 benchmarking range used for the TUN adapter's
-// address and on-link subnet. xray blackholes it so a packet addressed to the
-// TUN's own subnet is never re-dialed by the direct outbound back into the TUN
-// (which would form an amplifying routing loop). Nothing real uses this range,
-// so blocking it is harmless in proxy mode too.
-const TUNReservedCIDR = "198.18.0.0/15"
+// TUNReservedCIDR is the TUN adapter's own on-link subnet (TEST-NET-1, RFC
+// 5737: nothing real uses it). xray blackholes it so a packet addressed to the
+// TUN's subnet is never re-dialed by the direct outbound back into the TUN
+// (which would form an amplifying routing loop). Must cover app tunIP/tunPrefix.
+const TUNReservedCIDR = "192.0.2.0/30"
+
+// FakeIPCIDR is the RFC 2544 range that fake-IP DNS (Clash/Mihomo/sing-box,
+// common on routers) answers from. Such an address means something only to
+// the resolver that issued it, so it goes direct (to the router), never to the
+// VPN server. Earlier the TUN lived here and the whole /15 was blackholed,
+// which broke every fake-IP site with ERR_CONNECTION_CLOSED.
+const FakeIPCIDR = "198.18.0.0/15"
 
 // TelegramCIDRs are Telegram's officially published IP ranges (AS62014 /
 // AS62041). Baked in rather than relying on a "geoip:telegram" category,

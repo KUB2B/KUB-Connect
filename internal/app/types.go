@@ -57,15 +57,16 @@ type ConnConfig struct {
 	BlockIPv6  bool     // capture + blackhole IPv6 while connected
 }
 
-// TUN device defaults. 198.18.0.0/15 is the benchmarking range (RFC 2544),
-// unlikely to collide with real destinations. The adapter address uses a /30 so
+// TUN device defaults. 192.0.2.0/24 is TEST-NET-1 (RFC 5737), unused by real
+// destinations. Not 198.18.0.0/15: routers with fake-IP DNS (Clash/Mihomo)
+// hand out exactly those addresses (see routing.FakeIPCIDR). The adapter address uses a /30 so
 // its on-link subnet stays tiny: a wide prefix would route tens of thousands of
 // addresses into the TUN and, combined with the catch-all direct rule, form a
 // routing loop. Whitelisted CIDRs are added as explicit interface routes
 // regardless of this prefix.
 const (
 	tunDevice = "tun0"
-	tunIP     = "198.18.0.1"
+	tunIP     = "192.0.2.1" // inside routing.TUNReservedCIDR
 	tunPrefix = 30
 )
 

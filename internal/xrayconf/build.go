@@ -474,14 +474,20 @@ func buildHysteria2Outbound(s *vless.ServerConfig) (outbound, error) {
 // xray, matched by the catch-all direct rule, dialed back out by the OS into
 // the TUN, and re-forwarded — an amplifying loop that exhausts memory and
 // ephemeral ports. Placed first so it wins over the catch-all. Harmless in
-// proxy mode: the range carries no real traffic.
+// proxy mode: the range carries no real traffic. Right after it, the fake-IP
+// pool goes direct (see routing.FakeIPCIDR).
 func withLoopGuard(rules []ruleJSON) []ruleJSON {
 	guard := ruleJSON{
 		Type:        "field",
 		OutboundTag: routing.OutboundBlock,
 		IP:          []string{routing.TUNReservedCIDR},
 	}
-	return append([]ruleJSON{guard}, rules...)
+	fakeIP := ruleJSON{
+		Type:        "field",
+		OutboundTag: routing.OutboundDirect,
+		IP:          []string{routing.FakeIPCIDR},
+	}
+	return append([]ruleJSON{guard, fakeIP}, rules...)
 }
 
 // withGuards prepends the unconditional guard rules: the TUN loop guard and,
