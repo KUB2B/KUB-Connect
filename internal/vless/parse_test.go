@@ -1,6 +1,9 @@
 package vless
 
-import "testing"
+import (
+	"net/url"
+	"testing"
+)
 
 func TestParseRealityTCP(t *testing.T) {
 	link := "vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443" +
@@ -89,5 +92,24 @@ func TestParseErrors(t *testing.T) {
 		if _, err := Parse(link); err == nil {
 			t.Errorf("%s: expected error, got nil", name)
 		}
+	}
+}
+
+func TestParseXHTTP(t *testing.T) {
+	extra := `{"xPaddingBytes":"100-1000"}`
+	c, err := Parse("vless://b831381d-6324-4d53-ad4f-8cda48b30811@h.example.com:443?type=xhttp&path=%2Fxh&host=cdn.example.com&mode=packet-up&extra=" + url.QueryEscape(extra) + "&security=reality&pbk=k&sni=x.com#X")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Network != NetworkXHTTP || c.Path != "/xh" || c.WsHost != "cdn.example.com" || c.Mode != "packet-up" || c.Extra != extra {
+		t.Fatalf("got %+v", c)
+	}
+	// Legacy name.
+	if c, err := Parse("vless://b831381d-6324-4d53-ad4f-8cda48b30811@h:443?type=splithttp"); err != nil || c.Network != NetworkXHTTP {
+		t.Fatalf("splithttp: %+v %v", c, err)
+	}
+	// Broken extra JSON is rejected, not silently dropped.
+	if _, err := Parse("vless://b831381d-6324-4d53-ad4f-8cda48b30811@h:443?type=xhttp&extra=%7Bbad"); err == nil {
+		t.Fatal("invalid extra must fail")
 	}
 }

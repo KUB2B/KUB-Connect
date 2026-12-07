@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Новое
+- VLESS через XHTTP: ссылки с `type=xhttp` (и старым `splithttp`) —
+  поддерживаются `path`, `host`, `mode` и расширенные настройки `extra`.
+
+### Исправлено
+- VLESS через gRPC, WebSocket и XHTTP с `flow=xtls-rprx-vision` в ссылке
+  больше не ломает каждое соединение: Vision работает только поверх TCP,
+  и для остальных транспортов flow теперь отбрасывается.
+
 ## v1.8.0 — 2026-12-07
 
 ### Новое

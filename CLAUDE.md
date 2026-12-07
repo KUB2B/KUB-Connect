@@ -81,7 +81,7 @@ cd frontend && npm run dev     # vite dev server
 - **`internal/routing`** — правила whitelist/full-tunnel (geoip/geosite
   категории, захардкоженные CIDR Telegram — в каноническом geoip.dat нет
   категории `geoip:telegram`).
-- **`internal/vless`** — парсер ссылок `vless://` и `hysteria2://`/`hy2://` (`ParseLink`); `ServerConfig` — общий тип сервера для обоих протоколов.
+- **`internal/vless`** — парсер ссылок `vless://` (транспорты tcp/ws/grpc/xhttp; Vision-flow только на tcp — на остальных xrayconf его отбрасывает) и `hysteria2://`/`hy2://` (`ParseLink`); `ServerConfig` — общий тип сервера для обоих протоколов.
 - **`internal/subscription`** — скачивание и разбор URL подписки (base64-список ссылок + заголовки).
 - **`internal/store`** — персистентное состояние (`~/.../state.json`):
   серверы, настройки, флаг `PendingConnect` (см. ниже про elevation).

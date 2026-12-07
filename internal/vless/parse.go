@@ -1,6 +1,7 @@
 package vless
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -42,6 +43,14 @@ func Parse(link string) (*ServerConfig, error) {
 		Path:        q.Get("path"),
 		WsHost:      q.Get("host"),
 		ServiceName: q.Get("serviceName"),
+		Mode:        q.Get("mode"),
+		Extra:       q.Get("extra"),
+	}
+	if cfg.Network == "splithttp" { // xhttp's former name
+		cfg.Network = NetworkXHTTP
+	}
+	if cfg.Network != NetworkXHTTP {
+		cfg.Mode, cfg.Extra = "", "" // grpc links use mode=gun|multi
 	}
 	if alpn := q.Get("alpn"); alpn != "" {
 		cfg.ALPN = strings.Split(alpn, ",")
@@ -62,9 +71,15 @@ func (c *ServerConfig) validate() error {
 		return fmt.Errorf("unknown security %q", c.Security)
 	}
 	switch c.Network {
-	case NetworkTCP, NetworkWS, NetworkGRPC:
+	case NetworkTCP, NetworkWS, NetworkGRPC, NetworkXHTTP:
 	default:
 		return fmt.Errorf("unknown network %q", c.Network)
+	}
+	if c.Extra != "" {
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(c.Extra), &obj); err != nil {
+			return fmt.Errorf("xhttp extra is not a JSON object: %w", err)
+		}
 	}
 	if c.Security == SecurityReality && c.PublicKey == "" {
 		return errors.New("reality requires pbk (public key)")

@@ -13,9 +13,10 @@ const (
 type Network string
 
 const (
-	NetworkTCP  Network = "tcp"
-	NetworkWS   Network = "ws"
-	NetworkGRPC Network = "grpc"
+	NetworkTCP   Network = "tcp"
+	NetworkWS    Network = "ws"
+	NetworkGRPC  Network = "grpc"
+	NetworkXHTTP Network = "xhttp"
 )
 
 // Protocol is the proxy protocol of a server.
@@ -50,9 +51,13 @@ type ServerConfig struct {
 	ShortID   string
 	SpiderX   string
 
-	// ws
+	// ws, xhttp
 	Path   string
-	WsHost string
+	WsHost string // Host header
+
+	// xhttp
+	Mode  string `json:",omitempty"` // auto | packet-up | stream-up | stream-one
+	Extra string `json:",omitempty"` // raw JSON object of advanced xhttp settings
 
 	// grpc
 	ServiceName string

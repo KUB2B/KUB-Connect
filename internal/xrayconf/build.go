@@ -155,6 +155,7 @@ type streamSettings struct {
 	TLSSettings      *tlsSettings      `json:"tlsSettings,omitempty"`
 	WSSettings       *wsSettings       `json:"wsSettings,omitempty"`
 	GRPCSettings     *grpcSettings     `json:"grpcSettings,omitempty"`
+	XHTTPSettings    *xhttpSettings    `json:"xhttpSettings,omitempty"`
 	HysteriaSettings *hysteriaSettings `json:"hysteriaSettings,omitempty"`
 	FinalMask        *finalMask        `json:"finalmask,omitempty"`
 	Sockopt          *sockoptConf      `json:"sockopt,omitempty"`
@@ -212,6 +213,13 @@ type wsSettings struct {
 	// Host is the WebSocket Host header. xray deprecated passing it through
 	// "headers" in favour of this field.
 	Host string `json:"host,omitempty"`
+}
+
+type xhttpSettings struct {
+	Path  string          `json:"path"`
+	Host  string          `json:"host,omitempty"`
+	Mode  string          `json:"mode,omitempty"`
+	Extra json.RawMessage `json:"extra,omitempty"` // validated JSON object from the link
 }
 
 type grpcSettings struct {
@@ -352,8 +360,10 @@ func buildProxyOutbound(s *vless.ServerConfig, mux bool) (outbound, error) {
 	}
 	// Mux is incompatible with the xtls-rprx-vision flow; xray refuses to start if
 	// both are set. When mux is on, drop the flow (Reality alone still applies).
+	// Vision needs a raw TCP stream: on ws/grpc/xhttp every connection fails
+	// with "XTLS only supports TLS and REALITY directly".
 	flow := s.Flow
-	if mux {
+	if mux || (s.Network != "" && s.Network != vless.NetworkTCP) {
 		flow = ""
 	}
 	settings := map[string]any{
@@ -397,6 +407,12 @@ func buildProxyOutbound(s *vless.ServerConfig, mux bool) (outbound, error) {
 		stream.WSSettings = &wsSettings{Path: orDefault(s.Path, "/"), Host: s.WsHost}
 	case vless.NetworkGRPC:
 		stream.GRPCSettings = &grpcSettings{ServiceName: s.ServiceName}
+	case vless.NetworkXHTTP:
+		xs := &xhttpSettings{Path: orDefault(s.Path, "/"), Host: s.WsHost, Mode: s.Mode}
+		if s.Extra != "" {
+			xs.Extra = json.RawMessage(s.Extra)
+		}
+		stream.XHTTPSettings = xs
 	}
 
 	out := outbound{
