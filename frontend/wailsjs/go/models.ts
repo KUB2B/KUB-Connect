@@ -85,6 +85,8 @@ export namespace app {
 	    security: string;
 	    network: string;
 	    subId: string;
+	    protocol: string;
+	    obfs: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ServerDTO(source);
@@ -98,6 +100,8 @@ export namespace app {
 	        this.security = source["security"];
 	        this.network = source["network"];
 	        this.subId = source["subId"];
+	        this.protocol = source["protocol"];
+	        this.obfs = source["obfs"];
 	    }
 	}
 	export class SettingsDTO {

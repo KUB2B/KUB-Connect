@@ -81,7 +81,7 @@ cd frontend && npm run dev     # vite dev server
 - **`internal/routing`** — правила whitelist/full-tunnel (geoip/geosite
   категории, захардкоженные CIDR Telegram — в каноническом geoip.dat нет
   категории `geoip:telegram`).
-- **`internal/vless`** — парсер `vless://` ссылок.
+- **`internal/vless`** — парсер ссылок `vless://` и `hysteria2://`/`hy2://` (`ParseLink`); `ServerConfig` — общий тип сервера для обоих протоколов.
 - **`internal/subscription`** — скачивание и разбор URL подписки (base64-список ссылок + заголовки).
 - **`internal/store`** — персистентное состояние (`~/.../state.json`):
   серверы, настройки, флаг `PendingConnect` (см. ниже про elevation).
@@ -116,5 +116,6 @@ cd frontend && npm run dev     # vite dev server
 - [Автозапуск и автоподключение](docs/features/autostart.md) — автостарт ОС, автоподключение при старте
 - [Автообновление](docs/features/updater.md) — проверка/скачивание релиза, установка
 - [Подписки](docs/features/subscriptions.md) — URL подписки, формат, обновление, активный сервер при обновлении
+- [Hysteria2](docs/features/hysteria2.md) — ссылка hy2://, outbound xray (finalmask), pinSHA256 вместо allowInsecure, реальный пинг
 
 См. также `README.md`, `docs/INSTALL.md`, `docs/USER-GUIDE.md`, `CHANGELOG.md`.

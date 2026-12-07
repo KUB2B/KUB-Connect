@@ -125,6 +125,7 @@ type ServerDTO struct {
 	Network  string `json:"network"`
 	SubID    string `json:"subId"`    // "" = added by hand
 	Protocol string `json:"protocol"` // "vless" | "hysteria2"
+	Obfs     bool   `json:"obfs"`     // hysteria2 salamander
 }
 
 // SubscriptionDTO is a subscription as shown in the UI. It never carries the
@@ -208,6 +209,7 @@ func serverDTO(s *vless.ServerConfig) ServerDTO {
 		Network:  string(s.Network),
 		SubID:    s.SubID,
 		Protocol: string(orProtocol(s.Protocol)),
+		Obfs:     s.Obfs != "",
 	}
 }
 

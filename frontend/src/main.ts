@@ -41,7 +41,7 @@ type Settings = {
   logLevel: string;
 };
 
-type Server = { name: string; host: string; port: number; security: string; network: string; subId: string };
+type Server = { name: string; host: string; port: number; security: string; network: string; subId: string; protocol: string; obfs: boolean };
 type Subscription = {
   id: string;
   name: string;
@@ -221,6 +221,16 @@ function parseClip(text: string, state: State): ClipCandidate | null {
   const link = text.trim();
   if (!link || /\s/.test(link) || link.length > 4096) return null;
   if (clipSeen().includes(clipHash(link))) return null;
+  // hysteria2 links may carry a port range ("host:20000-30000"), which URL()
+  // rejects, so they are recognised by scheme and host alone.
+  const hy2 = /^(?:hysteria2|hy2):\/\/[^@]+@(\[[^\]]+\]|[^:/?#]+)(?::([\d,-]+))?[^#]*(?:#(.*))?$/i.exec(link);
+  if (hy2) {
+    const host = hy2[1].replace(/^\[|\]$/g, "");
+    if (state.servers.some((s) => s.host === host)) return null;
+    let name = hy2[3] ?? "";
+    try { name = decodeURIComponent(name); } catch { /* keep raw */ }
+    return { link, title: "В буфере ссылка на сервер — добавить?", detail: [name, `${host}:${hy2[2] ?? "443"}`, "Hysteria2"].filter(Boolean).join(" · ") };
+  }
   let url: URL;
   try { url = new URL(link); } catch { return null; }
   if (url.protocol === "vless:") {
@@ -299,7 +309,10 @@ function renderServerList(state: State) {
     const title = document.createElement("strong");
     title.textContent = server.name || "Без названия";
     const address = document.createElement("small");
-    address.textContent = `${server.host}:${server.port} · ${server.security.toUpperCase()} / ${server.network.toUpperCase()}`;
+    const transport = server.protocol === "hysteria2"
+      ? `HY2${server.obfs ? " · OBFS" : ""}`
+      : `${server.security.toUpperCase()} / ${server.network.toUpperCase()}`;
+    address.textContent = `${server.host}:${server.port} · ${transport}`;
     copy.append(title, address);
     info.append(avatar, copy);
 
@@ -431,7 +444,7 @@ function subscriptionHeader(sub: Subscription, count: number): HTMLLIElement {
   title.textContent = sub.name || sub.host;
   const meta = document.createElement("small");
   const parts = [sub.host, `обновлено ${formatDate(sub.updatedAt, true)}`, `серверов: ${count}`];
-  if (sub.skipped > 0) parts.push(`пропущено: ${sub.skipped} (не vless)`);
+  if (sub.skipped > 0) parts.push(`пропущено: ${sub.skipped} (не поддерживаются)`);
   meta.textContent = parts.join(" · ");
   copy.append(title, meta);
 
@@ -973,7 +986,7 @@ function wire() {
     const input = $<HTMLInputElement>("quick-input");
     const link = input.value.trim();
     if (!link) {
-      setError($("quick-error"), "Вставьте ссылку vless:// или URL подписки", 0);
+      setError($("quick-error"), "Вставьте ссылку vless://, hy2:// или URL подписки", 0);
       input.focus();
       return;
     }
@@ -1004,7 +1017,7 @@ function wire() {
     const button = $<HTMLButtonElement>("add-server-btn");
     const link = input.value.trim();
     if (!link) {
-      setError($("link-error"), "Вставьте ссылку vless:// или URL подписки", 0);
+      setError($("link-error"), "Вставьте ссылку vless://, hy2:// или URL подписки", 0);
       input.focus();
       return;
     }
