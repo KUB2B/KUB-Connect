@@ -41,6 +41,8 @@ export function SetActiveServer(arg1:number):Promise<void>;
 
 export function SetAuto(arg1:string):Promise<void>;
 
+export function Traffic():Promise<app.TrafficDTO>;
+
 export function UpdateProfile(arg1:app.ProfileDTO):Promise<void>;
 
 export function UpdateSettings(arg1:app.SettingsDTO):Promise<void>;

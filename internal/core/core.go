@@ -8,6 +8,7 @@ import (
 
 	"github.com/xtls/xray-core/app/observatory"
 	"github.com/xtls/xray-core/features/extension"
+	"github.com/xtls/xray-core/features/stats"
 	"github.com/zki/vless-client/internal/xrayconf"
 
 	applog "github.com/xtls/xray-core/app/log"
@@ -111,4 +112,32 @@ func (i *Instance) Probes() ([]xrayconf.Probe, error) {
 		out = append(out, xrayconf.Probe{Tag: st.GetOutboundTag(), Alive: st.GetAlive(), DelayMs: st.GetDelay()})
 	}
 	return out, nil
+}
+
+// Traffic sums the proxy outbounds' byte counters: "proxy", or "proxy-0",
+// "proxy-1", … for a balanced session. 0, 0 without the stats feature.
+func (i *Instance) Traffic() (up, down int64) {
+	m, ok := i.inner.GetFeature(stats.ManagerType()).(stats.Manager)
+	if !ok || m == nil {
+		return 0, 0
+	}
+	read := func(tag string) bool {
+		u := m.GetCounter("outbound>>>" + tag + ">>>traffic>>>uplink")
+		d := m.GetCounter("outbound>>>" + tag + ">>>traffic>>>downlink")
+		if u == nil && d == nil {
+			return false
+		}
+		if u != nil {
+			up += u.Value()
+		}
+		if d != nil {
+			down += d.Value()
+		}
+		return true
+	}
+	if !read("proxy") {
+		for n := 0; read(fmt.Sprintf("proxy-%d", n)); n++ {
+		}
+	}
+	return up, down
 }

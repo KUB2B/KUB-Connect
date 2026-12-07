@@ -402,3 +402,4 @@ body.is-loading .connection-card, body.is-loading .session-summary { opacity: .7
 .link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
 .sub-announce { display: block; margin-top: 4px; color: var(--warn); font-size: .7rem; white-space: pre-line; }
 #home-announce { margin: 8px 2px 0; }
+.traffic-line { margin: 4px 0 0; color: var(--text-soft); font-size: .74rem; font-variant-numeric: tabular-nums; }

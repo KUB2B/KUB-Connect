@@ -304,6 +304,7 @@ func (s *Service) connectLocked() error {
 	}
 	s.bus.Append("connected")
 	s.startHealth(probePort)
+	s.connectedAt = time.Now()
 	s.setConn(ConnConnected, "")
 	return nil
 }
@@ -372,6 +373,7 @@ func (s *Service) disconnectLocked() error {
 	s.stopTailing()
 	s.stopNetWatch()
 	s.stopHealth()
+	s.connectedAt = time.Time{}
 	s.bus.Append("disconnected")
 	s.setConn(ConnDisconnected, "")
 	return nil

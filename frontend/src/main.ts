@@ -19,6 +19,7 @@ import {
   RemoveSubscription,
   SetActiveServer,
   SetAuto,
+  Traffic,
   UpdateProfile,
   UpdateSettings,
 } from "../wailsjs/go/main/App";
@@ -585,6 +586,52 @@ function syncAutoPoll(state: State) {
   void poll();
 }
 
+let trafficTimer = 0;
+let trafficGen = 0;
+let lastTraffic: { at: number; up: number; down: number } | null = null;
+
+function formatBytes(n: number): string {
+  const units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return `${n.toLocaleString("ru-RU", { maximumFractionDigits: i >= 2 ? 1 : 0 })} ${units[i]}`;
+}
+
+function formatDuration(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const pad = (v: number) => String(v).padStart(2, "0");
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+
+// Polls VPN traffic once a second while connected: speed from the delta.
+function syncTrafficPoll(state: State) {
+  const line = $("traffic-line");
+  if (state.conn !== "connected") {
+    window.clearInterval(trafficTimer);
+    trafficTimer = 0;
+    trafficGen++;
+    lastTraffic = null;
+    line.classList.add("hidden");
+    return;
+  }
+  if (trafficTimer) return;
+  const gen = ++trafficGen;
+  const poll = async () => {
+    let tr;
+    try { tr = await Traffic(); } catch { return; }
+    if (gen !== trafficGen || !tr.startedAt) return;
+    const now = Date.now();
+    const prev = lastTraffic;
+    lastTraffic = { at: now, up: tr.up, down: tr.down };
+    const dt = prev ? (now - prev.at) / 1000 : 0;
+    const speed = (cur: number, old: number | undefined) => (dt > 0 && old !== undefined ? Math.max(0, cur - old) / dt : 0);
+    line.textContent = `↓ ${formatBytes(speed(tr.down, prev?.down))}/с · ↑ ${formatBytes(speed(tr.up, prev?.up))}/с · ${formatBytes(tr.up + tr.down)} · ${formatDuration(now - tr.startedAt)}`;
+    line.classList.remove("hidden");
+  };
+  trafficTimer = window.setInterval(() => void poll(), 1000);
+  void poll();
+}
+
 function renderAutoStatus() {
   if (!current || !current.activeAuto || current.conn !== "connected") return;
   const st = autoStatus;
@@ -663,6 +710,7 @@ function render(state: State) {
   $("home-announce").textContent = homeSub?.announce ?? "";
   $("home-announce").classList.toggle("hidden", !homeSub?.announce);
   syncAutoPoll(state);
+  syncTrafficPoll(state);
   $<HTMLInputElement>("tg-toggle").checked = state.profile.telegram;
   $<HTMLInputElement>("ru-toggle").checked = state.profile.forceRUDirect;
   document.querySelectorAll<HTMLInputElement>("#preset-list input[data-preset]").forEach((checkbox) => {

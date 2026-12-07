@@ -463,6 +463,15 @@ func (a *App) CheckHealth() {
 	}
 }
 
+// Traffic reports the live session's VPN bytes.
+func (a *App) Traffic() app.TrafficDTO {
+	svc, err := a.service()
+	if err != nil {
+		return app.TrafficDTO{}
+	}
+	return svc.Traffic()
+}
+
 // SetAuto balances over a subscription's servers ("" = off).
 func (a *App) SetAuto(subID string) error {
 	svc, err := a.service()

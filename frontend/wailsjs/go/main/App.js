@@ -78,6 +78,10 @@ export function SetAuto(arg1) {
   return window['go']['main']['App']['SetAuto'](arg1);
 }
 
+export function Traffic() {
+  return window['go']['main']['App']['Traffic']();
+}
+
 export function UpdateProfile(arg1) {
   return window['go']['main']['App']['UpdateProfile'](arg1);
 }

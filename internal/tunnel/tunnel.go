@@ -205,3 +205,11 @@ func (t *Tunnel) Probes() ([]xrayconf.Probe, error) {
 	}
 	return nil, nil
 }
+
+// Traffic reports the session's VPN bytes when the core supports it.
+func (t *Tunnel) Traffic() (up, down int64) {
+	if c, ok := t.inst.(interface{ Traffic() (int64, int64) }); ok {
+		return c.Traffic()
+	}
+	return 0, 0
+}

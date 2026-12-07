@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -133,5 +134,47 @@ func TestProbesWithoutObservatory(t *testing.T) {
 	p, err := inst.Probes()
 	if err != nil || len(p) != 0 {
 		t.Fatalf("Probes = %v, %v", p, err)
+	}
+}
+
+func trafficCfg(t *testing.T, port int) []byte {
+	t.Helper()
+	srv := &vless.ServerConfig{
+		Name: "t", Host: "127.0.0.1", Port: 1,
+		UUID: "b831381d-6324-4d53-ad4f-8cda48b30811", Security: vless.SecurityTLS, Network: vless.NetworkTCP, SNI: "x",
+	}
+	raw, err := xrayconf.Build(srv, routing.Default(), xrayconf.Options{SocksPort: port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestTrafficCountersZeroAtStart(t *testing.T) {
+	inst, err := Start(trafficCfg(t, 38084))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Stop()
+	if up, down := inst.Traffic(); up != 0 || down != 0 {
+		t.Fatalf("traffic = %d/%d", up, down)
+	}
+}
+
+func TestTrafficNoStats(t *testing.T) {
+	var cfg map[string]any
+	if err := json.Unmarshal(trafficCfg(t, 38085), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	delete(cfg, "stats")
+	delete(cfg, "policy")
+	raw, _ := json.Marshal(cfg)
+	inst, err := Start(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Stop()
+	if up, down := inst.Traffic(); up != 0 || down != 0 {
+		t.Fatalf("traffic = %d/%d", up, down)
 	}
 }

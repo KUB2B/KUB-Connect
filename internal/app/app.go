@@ -23,10 +23,11 @@ type Service struct {
 	netWatchStop     func()        // cancels the network-change watcher; nil when idle
 	netWatchInterval time.Duration // poll period; zero means defaultNetWatchInterval
 
-	health     HealthDTO
-	session    uint64        // bumped by stopHealth; stale check results are dropped
-	healthStop func()        // nil when no checks run
-	healthKick chan struct{} // CheckHealth wakes the checker
+	health      HealthDTO
+	connectedAt time.Time     // zero when not connected
+	session     uint64        // bumped by stopHealth; stale check results are dropped
+	healthStop  func()        // nil when no checks run
+	healthKick  chan struct{} // CheckHealth wakes the checker
 
 	connSubs   map[int]func(ConnState) // conn-state fan-out (tray)
 	connNextID int

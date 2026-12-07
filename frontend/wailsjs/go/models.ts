@@ -276,6 +276,23 @@ export namespace app {
 		    return a;
 		}
 	}
+	
+	export class TrafficDTO {
+	    up: number;
+	    down: number;
+	    startedAt: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TrafficDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.up = source["up"];
+	        this.down = source["down"];
+	        this.startedAt = source["startedAt"];
+	    }
+	}
 
 }
 
