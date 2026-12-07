@@ -117,5 +117,6 @@ cd frontend && npm run dev     # vite dev server
 - [Автообновление](docs/features/updater.md) — проверка/скачивание релиза, установка
 - [Подписки](docs/features/subscriptions.md) — URL подписки, формат, обновление, активный сервер при обновлении
 - [Hysteria2](docs/features/hysteria2.md) — ссылка hy2://, outbound xray (finalmask), pinSHA256 вместо allowInsecure, реальный пинг
+- [Авто-балансер](docs/features/auto-balancer.md) — режим «Авто» подписки: observatory + leastPing, ActiveAuto, живой статус
 
 См. также `README.md`, `docs/INSTALL.md`, `docs/USER-GUIDE.md`, `CHANGELOG.md`.
