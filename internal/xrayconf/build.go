@@ -40,11 +40,41 @@ type Options struct {
 }
 
 type xrayConfig struct {
-	Log       logConf     `json:"log"`
-	DNS       dnsConf     `json:"dns"`
-	Inbounds  []inbound   `json:"inbounds"`
-	Outbounds []outbound  `json:"outbounds"`
-	Routing   routingConf `json:"routing"`
+	Log         logConf          `json:"log"`
+	DNS         dnsConf          `json:"dns"`
+	Inbounds    []inbound        `json:"inbounds"`
+	Outbounds   []outbound       `json:"outbounds"`
+	Routing     routingConf      `json:"routing"`
+	Observatory *observatoryConf `json:"observatory,omitempty"`
+}
+
+// Balancing (several servers of one subscription): every server becomes
+// outbound "proxy-<i>", the observatory probes them, and a leastPing balancer
+// tagged "proxy" takes over the rules that used to name outbound "proxy".
+// leastPing reads the classic observatory, not burstObservatory.
+const (
+	BalancerTag    = "proxy"
+	balancedPrefix = "proxy-"
+	probeURL       = "https://www.gstatic.com/generate_204"
+	probeInterval  = "2m"
+)
+
+type observatoryConf struct {
+	SubjectSelector   []string `json:"subjectSelector"`
+	ProbeURL          string   `json:"probeURL"`
+	ProbeInterval     string   `json:"probeInterval"`
+	EnableConcurrency bool     `json:"enableConcurrency"`
+}
+
+type balancerConf struct {
+	Tag         string       `json:"tag"`
+	Selector    []string     `json:"selector"`
+	Strategy    strategyConf `json:"strategy"`
+	FallbackTag string       `json:"fallbackTag"`
+}
+
+type strategyConf struct {
+	Type string `json:"type"`
 }
 
 type logConf struct {
@@ -166,36 +196,63 @@ type grpcSettings struct {
 }
 
 type routingConf struct {
-	DomainStrategy string     `json:"domainStrategy"`
-	Rules          []ruleJSON `json:"rules"`
+	DomainStrategy string         `json:"domainStrategy"`
+	Rules          []ruleJSON     `json:"rules"`
+	Balancers      []balancerConf `json:"balancers,omitempty"`
 }
 
 type ruleJSON struct {
 	Type        string   `json:"type"`
-	OutboundTag string   `json:"outboundTag"`
+	OutboundTag string   `json:"outboundTag,omitempty"`
+	BalancerTag string   `json:"balancerTag,omitempty"`
 	Domain      []string `json:"domain,omitempty"`
 	IP          []string `json:"ip,omitempty"`
 	Network     string   `json:"network,omitempty"`
 }
 
-// Build produces the xray JSON config bytes.
+// Build produces the xray JSON config bytes for one server.
 func Build(s *vless.ServerConfig, p routing.Profile, opts Options) ([]byte, error) {
 	if s == nil {
 		return nil, fmt.Errorf("nil server config")
 	}
+	return BuildMulti([]*vless.ServerConfig{s}, p, opts)
+}
+
+// BuildMulti produces the config for one server (identical to Build) or, with
+// several, for a leastPing balancer over all of them.
+func BuildMulti(servers []*vless.ServerConfig, p routing.Profile, opts Options) ([]byte, error) {
+	if len(servers) == 0 {
+		return nil, fmt.Errorf("no servers")
+	}
 	if opts.SocksPort <= 0 {
 		opts.SocksPort = 10808
 	}
+	balanced := len(servers) > 1
 
-	proxyOut, err := buildProxyOutbound(s, opts.Mux)
-	if err != nil {
-		return nil, err
+	var bind *sockoptConf
+	if opts.BindInterface != "" {
+		bind = &sockoptConf{Interface: opts.BindInterface}
+	}
+	var proxyOuts []outbound
+	for i, s := range servers {
+		if s == nil {
+			return nil, fmt.Errorf("nil server config")
+		}
+		out, err := buildProxyOutbound(s, opts.Mux)
+		if err != nil {
+			return nil, err
+		}
+		if balanced {
+			out.Tag = fmt.Sprintf("%s%d", balancedPrefix, i)
+		}
+		if bind != nil {
+			out.StreamSettings.Sockopt = bind
+		}
+		proxyOuts = append(proxyOuts, out)
 	}
 
 	directOut := outbound{Tag: "direct", Protocol: "freedom"}
-	if opts.BindInterface != "" {
-		bind := &sockoptConf{Interface: opts.BindInterface}
-		proxyOut.StreamSettings.Sockopt = bind
+	if bind != nil {
 		directOut.StreamSettings = &streamSettings{Sockopt: bind}
 	}
 
@@ -210,15 +267,34 @@ func Build(s *vless.ServerConfig, p routing.Profile, opts Options) ([]byte, erro
 			Settings: socksSettings{Auth: "noauth", UDP: true},
 			Sniffing: sniffing{Enabled: true, DestOverride: []string{"http", "tls", "quic"}, RouteOnly: true},
 		}},
-		Outbounds: []outbound{
-			proxyOut,
+		Outbounds: append(proxyOuts,
 			directOut,
-			{Tag: "block", Protocol: "blackhole"},
-		},
+			outbound{Tag: "block", Protocol: "blackhole"},
+		),
 		Routing: routingConf{
 			DomainStrategy: "IPIfNonMatch",
 			Rules:          withGuards(toRuleJSON(p.Rules()), opts.BlockIPv6),
 		},
+	}
+	if balanced {
+		for i := range cfg.Routing.Rules {
+			if cfg.Routing.Rules[i].OutboundTag == routing.OutboundProxy {
+				cfg.Routing.Rules[i].OutboundTag = ""
+				cfg.Routing.Rules[i].BalancerTag = BalancerTag
+			}
+		}
+		cfg.Routing.Balancers = []balancerConf{{
+			Tag:         BalancerTag,
+			Selector:    []string{balancedPrefix},
+			Strategy:    strategyConf{Type: "leastPing"},
+			FallbackTag: balancedPrefix + "0",
+		}}
+		cfg.Observatory = &observatoryConf{
+			SubjectSelector:   []string{balancedPrefix},
+			ProbeURL:          probeURL,
+			ProbeInterval:     probeInterval,
+			EnableConcurrency: true,
+		}
 	}
 	return json.Marshal(cfg)
 }
