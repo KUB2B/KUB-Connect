@@ -274,7 +274,7 @@ async function checkClipboard() {
   renderClipBanner();
 }
 
-const pingResults = new Map<string, { text: string; className: string }>();
+const pingResults = new Map<string, { text: string; className: string; ms?: number }>();
 const pingElements = new Map<string, HTMLElement>();
 
 function serverSignature(server: Server): string {
@@ -287,8 +287,61 @@ function serverKey(servers: Server[], index: number): string {
   return `${signature}\u0000${occurrence}`;
 }
 
+// countryCode reads a flag emoji in the name ("🇳🇱 Amsterdam" → "NL").
+// Shown as letters: WebView2 on Windows has no flag glyphs.
+function countryCode(name: string): string {
+  const m = name.match(/[\u{1F1E6}-\u{1F1FF}]{2}/u);
+  if (!m) return "";
+  return Array.from(m[0], (c) => String.fromCharCode(c.codePointAt(0)! - 0x1f1e6 + 65)).join("");
+}
+
 function serverInitial(server: Server): string {
-  return (server.name || server.host || "S").trim().charAt(0).toUpperCase();
+  const name = server.name || server.host || "S";
+  return countryCode(name) || (Array.from(name.trim())[0] ?? "S").toUpperCase();
+}
+
+// pingServer pings one server and updates the cached + mounted result.
+async function pingServer(index: number, key: string) {
+  const show = (text: string, className: string, ms?: number) => {
+    pingResults.set(key, { text, className, ms });
+    const mounted = pingElements.get(key);
+    if (mounted) {
+      mounted.textContent = text;
+      mounted.className = `ping-result ${className}`;
+    }
+  };
+  show("…", "");
+  try {
+    const response = await Ping(index);
+    if (!response.ok) return show(response.error || "ошибка", "ping-slow");
+    const ms = response.latencyMs;
+    show(`${ms} мс`, ms < 150 ? "ping-fast" : ms <= 400 ? "ping-mid" : "ping-slow", ms);
+  } catch {
+    show("ошибка", "ping-slow");
+  }
+}
+
+// pingAll pings the given servers, at most 4 at a time, then re-renders so
+// the group is sorted by latency.
+async function pingAll(indices: number[]) {
+  if (!current) return;
+  const servers = current.servers;
+  const queue = indices.map((i) => ({ i, key: serverKey(servers, i) }));
+  const worker = async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) await pingServer(job.i, job.key);
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (current) renderServerList(current);
+}
+
+// byLatency orders a group: answered by latency, then failed, then unchecked
+// (original order kept within each).
+function byLatency(servers: Server[], indices: number[]): number[] {
+  const rank = (i: number) => {
+    const r = pingResults.get(serverKey(servers, i));
+    return r?.ms !== undefined ? r.ms : r && r.text !== "…" ? 1e9 : 2e9;
+  };
+  return indices.map((i, pos) => ({ i, pos, r: rank(i) })).sort((a, b) => a.r - b.r || a.pos - b.pos).map((x) => x.i);
 }
 
 function renderServerList(state: State) {
@@ -363,30 +416,7 @@ function renderServerList(state: State) {
     ping.type = "button";
     ping.className = "button server-action";
     ping.textContent = "Пинг";
-    ping.addEventListener("click", () => void withBusy(ping, async () => {
-      pingResults.set(key, { text: "…", className: "" });
-      result.textContent = "…";
-      try {
-        const response = await Ping(index);
-        const text = response.ok ? `${response.latencyMs} мс` : response.error || "ошибка";
-        const className = response.ok
-          ? response.latencyMs < 150 ? "ping-fast" : response.latencyMs <= 400 ? "ping-mid" : "ping-slow"
-          : "ping-slow";
-        pingResults.set(key, { text, className });
-        const mounted = pingElements.get(key);
-        if (mounted) {
-          mounted.textContent = text;
-          mounted.className = `ping-result ${className}`;
-        }
-      } catch (error) {
-        pingResults.set(key, { text: "ошибка", className: "ping-slow" });
-        const mounted = pingElements.get(key);
-        if (mounted) {
-          mounted.textContent = "ошибка";
-          mounted.className = "ping-result ping-slow";
-        }
-      }
-    }));
+    ping.addEventListener("click", () => void withBusy(ping, () => pingServer(index, key)));
 
     const remove = document.createElement("button");
     remove.type = "button";
@@ -429,7 +459,8 @@ function renderServerList(state: State) {
   state.servers.forEach((server, index) => { if (!server.subId) appendServer(server, index); });
   for (const sub of state.subscriptions ?? []) {
     list.append(subscriptionHeader(sub, state.servers.filter((s) => s.subId === sub.id).length, state.activeAuto === sub.id));
-    state.servers.forEach((server, index) => { if (server.subId === sub.id) appendServer(server, index); });
+    const group = state.servers.flatMap((server, index) => (server.subId === sub.id ? [index] : []));
+    for (const index of byLatency(state.servers, group)) appendServer(state.servers[index], index);
   }
 }
 
@@ -480,6 +511,15 @@ function subscriptionHeader(sub: Subscription, count: number, autoOn: boolean): 
     actions.append(link);
   }
   if (count >= 2) {
+    const pingAllButton = document.createElement("button");
+    pingAllButton.type = "button";
+    pingAllButton.className = "button server-action";
+    pingAllButton.textContent = "Пинг всех";
+    pingAllButton.addEventListener("click", () => void withBusy(pingAllButton, () => {
+      const indices = (current?.servers ?? []).flatMap((s, i) => (s.subId === sub.id ? [i] : []));
+      return pingAll(indices);
+    }));
+    actions.append(pingAllButton);
     const auto = document.createElement("button");
     auto.type = "button";
     auto.className = `button server-action${autoOn ? " auto-on" : ""}`;
@@ -659,6 +699,32 @@ function activeSubscription(state: State): Subscription | undefined {
   return id ? (state.subscriptions ?? []).find((s) => s.id === id) : undefined;
 }
 
+// subWarning is the home-screen warning for a subscription running out.
+function subWarning(sub: Subscription, nowMs: number): string {
+  const name = `Подписка «${sub.name || sub.host}»`;
+  if (sub.expire > 0) {
+    const days = Math.ceil((sub.expire * 1000 - nowMs) / 86_400_000);
+    if (days <= 0) return `${name} истекла`;
+    if (days <= 3) return `${name} закончится через ${days} дн.`;
+  }
+  if (sub.total > 0 && (sub.upload + sub.download) / sub.total >= 0.9) {
+    const left = Math.max(0, sub.total - sub.upload - sub.download);
+    return `${name}: осталось ${formatGB(left)} ГБ`;
+  }
+  return "";
+}
+
+const todayKey = () => new Date().toISOString().slice(0, 10);
+
+function renderSubWarning(state: State) {
+  const sub = activeSubscription(state);
+  const text = sub ? subWarning(sub, Date.now()) : "";
+  const seen = sub && localStorage.getItem(`kub.subWarnSeen.${sub.id}`) === todayKey();
+  $("sub-warning").classList.toggle("hidden", !text || !!seen);
+  $("sub-warning-text").textContent = text;
+  $("sub-renew").classList.toggle("hidden", !sub?.webPageUrl);
+}
+
 function render(state: State) {
   const power = $<HTMLButtonElement>("power-btn");
   power.className = `power ${state.conn}`;
@@ -709,6 +775,7 @@ function render(state: State) {
   const homeSub = activeSubscription(state);
   $("home-announce").textContent = homeSub?.announce ?? "";
   $("home-announce").classList.toggle("hidden", !homeSub?.announce);
+  renderSubWarning(state);
   syncAutoPoll(state);
   syncTrafficPoll(state);
   $<HTMLInputElement>("tg-toggle").checked = state.profile.telegram;
@@ -1093,6 +1160,15 @@ function wire() {
   });
 
   $("health-retry").addEventListener("click", () => void CheckHealth());
+  $("sub-renew").addEventListener("click", () => {
+    const url = current && activeSubscription(current)?.webPageUrl;
+    if (url) BrowserOpenURL(url);
+  });
+  $("sub-warning-dismiss").addEventListener("click", () => {
+    const sub = current && activeSubscription(current);
+    if (sub) localStorage.setItem(`kub.subWarnSeen.${sub.id}`, todayKey());
+    if (current) renderSubWarning(current);
+  });
 
   $<HTMLSelectElement>("server-select").addEventListener("change", async (event) => {
     const select = event.currentTarget as HTMLSelectElement;
