@@ -10,6 +10,10 @@ export function AutoStatus() {
   return window['go']['main']['App']['AutoStatus']();
 }
 
+export function CheckHealth() {
+  return window['go']['main']['App']['CheckHealth']();
+}
+
 export function CheckUpdate() {
   return window['go']['main']['App']['CheckUpdate']();
 }

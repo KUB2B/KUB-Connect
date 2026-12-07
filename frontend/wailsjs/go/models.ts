@@ -74,6 +74,20 @@ export namespace app {
 	        this.autostartSupported = source["autostartSupported"];
 	    }
 	}
+	export class HealthDTO {
+	    state: string;
+	    delayMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new HealthDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.delayMs = source["delayMs"];
+	    }
+	}
 	export class PingResultDTO {
 	    ok: boolean;
 	    latencyMs: number;
@@ -217,6 +231,7 @@ export namespace app {
 	    settings: SettingsDTO;
 	    conn: string;
 	    lastError: string;
+	    health: HealthDTO;
 	    caps: CapsDTO;
 	
 	    static createFrom(source: any = {}) {
@@ -233,6 +248,7 @@ export namespace app {
 	        this.settings = this.convertValues(source["settings"], SettingsDTO);
 	        this.conn = source["conn"];
 	        this.lastError = source["lastError"];
+	        this.health = this.convertValues(source["health"], HealthDTO);
 	        this.caps = this.convertValues(source["caps"], CapsDTO);
 	    }
 	

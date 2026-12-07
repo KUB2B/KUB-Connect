@@ -148,6 +148,9 @@ func (a *App) startup(ctx context.Context) {
 		OS:                  runtime.GOOS,
 		Version:             version,
 		RealPing:            realPing,
+		HealthCheck: func(port int) (time.Duration, error) {
+			return netping.ViaProxy(fmt.Sprintf("127.0.0.1:%d", port), "https://www.gstatic.com/generate_204", 8*time.Second)
+		},
 	})
 	if err != nil {
 		log.Printf("init service: %v", err)
@@ -452,6 +455,14 @@ func (a *App) RemoveServer(index int) error {
 	}
 	return svc.RemoveServer(index)
 }
+
+// CheckHealth re-checks internet access through the VPN now.
+func (a *App) CheckHealth() {
+	if svc, err := a.service(); err == nil {
+		svc.CheckHealth()
+	}
+}
+
 // SetAuto balances over a subscription's servers ("" = off).
 func (a *App) SetAuto(subID string) error {
 	svc, err := a.service()

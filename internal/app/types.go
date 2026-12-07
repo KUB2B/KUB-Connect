@@ -110,6 +110,9 @@ type Deps struct {
 	// socksPort) and measures an HTTP round trip through it. Used for servers a
 	// TCP dial can't probe (Hysteria2 is UDP-only). Nil = unsupported.
 	RealPing func(xrayJSON []byte, socksPort int) (time.Duration, error)
+	// HealthCheck measures an HTTP round trip through the session's probe
+	// inbound (always routed to the VPN). Nil = no health checks.
+	HealthCheck func(probePort int) (time.Duration, error)
 	// OS is the runtime GOOS, surfaced to the frontend via Caps.
 	OS string
 	// Version is the build version string, surfaced to the frontend via Caps.
@@ -198,6 +201,7 @@ type StateDTO struct {
 	Settings      SettingsDTO       `json:"settings"`
 	Conn          string            `json:"conn"`
 	LastError     string            `json:"lastError"`
+	Health        HealthDTO         `json:"health"`
 	Caps          CapsDTO           `json:"caps"`
 }
 

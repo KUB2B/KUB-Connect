@@ -2,6 +2,7 @@ import "./style.css";
 import {
   AddServer,
   AutoStatus,
+  CheckHealth,
   CheckUpdate,
   Connect,
   Disconnect,
@@ -73,6 +74,7 @@ type State = {
   settings: Settings;
   conn: string;
   lastError: string;
+  health: { state: "" | "checking" | "ok" | "fail"; delayMs: number };
   caps: Caps;
 };
 type Preset = { key: string; title: string };
@@ -570,9 +572,11 @@ function renderAutoStatus() {
   const st = autoStatus;
   const cur = st && st.current >= 0 ? st.servers.find((s) => s.index === st.current) : undefined;
   const srv = cur ? current.servers[cur.index] : undefined;
-  $("status-description").textContent = srv && cur
-    ? `Авто · сейчас через ${srv.name || srv.host} · ${cur.delayMs} мс`
-    : "Авто · проверяем серверы…";
+  if (current.health?.state !== "fail") {
+    $("status-description").textContent = srv && cur
+      ? `Авто · сейчас через ${srv.name || srv.host} · ${cur.delayMs} мс`
+      : "Авто · проверяем серверы…";
+  }
   document.querySelectorAll<HTMLElement>(".auto-dot").forEach((dot) => {
     const info = st?.servers.find((s) => s.index === Number(dot.dataset.autoIndex));
     const state = !info?.checked ? "unknown" : info.alive ? "alive" : "dead";
@@ -592,8 +596,16 @@ function render(state: State) {
   $("status-description").textContent = state.servers.length === 0
     ? "Добавьте VLESS-сервер, чтобы начать"
     : STATUS_DESCRIPTION[state.conn] ?? "Состояние соединения изменилось";
+  const health = state.conn === "connected" ? state.health?.state ?? "" : "";
+  if (health === "checking") $("status-description").textContent = "Проверяем доступ в интернет…";
+  if (health === "ok") $("status-description").textContent = `Интернет через VPN работает · ${state.health.delayMs} мс`;
+  if (health === "fail") $("status-description").textContent = "Подключено, но сервер не отвечает";
+  $("health-help").classList.toggle("hidden", health !== "fail");
+  const activeSub = state.servers[state.activeServer]?.subId;
+  const canAuto = !state.activeAuto && !!activeSub && state.servers.filter((s) => s.subId === activeSub).length >= 2;
+  $("health-hint").textContent = canAuto ? "или включите «Авто» в списке серверов" : "или выберите другой сервер";
   const badge = $("status-badge");
-  badge.className = `status-badge ${state.conn}`;
+  badge.className = `status-badge ${state.conn}${health === "fail" ? " degraded" : ""}`;
   $("status-badge-text").textContent = STATUS[state.conn] ?? state.conn;
   if (!state.lastError) dismissedBackendError = "";
   if (state.lastError && state.lastError !== dismissedBackendError) setError($("error-line"), state.lastError, state.conn === "error" ? 0 : 6500);
@@ -1003,6 +1015,8 @@ function wire() {
       }
     }
   });
+
+  $("health-retry").addEventListener("click", () => void CheckHealth());
 
   $<HTMLSelectElement>("server-select").addEventListener("change", async (event) => {
     const select = event.currentTarget as HTMLSelectElement;

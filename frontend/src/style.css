@@ -397,3 +397,6 @@ body.is-loading .connection-card, body.is-loading .session-summary { opacity: .7
 .auto-dot.alive::before { background: #3ecf8e; }
 .auto-dot.dead::before { background: #ff7d8b; }
 .button.auto-on { border-color: var(--accent); color: var(--accent); }
+.status-badge.connected.degraded { color: var(--warn); }
+.health-help { margin: 6px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; color: var(--muted); font-size: .72rem; }
+.link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }

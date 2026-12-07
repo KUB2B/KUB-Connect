@@ -175,6 +175,12 @@ func (s *Service) connectLocked() error {
 	if port != socksPort {
 		s.bus.Append(fmt.Sprintf("note: local port %d is busy — using %d instead", socksPort, port))
 	}
+	probePort, err := freeSocksPort(0)
+	if err != nil {
+		s.setConn(ConnError, err.Error())
+		s.bus.Append("error: " + err.Error())
+		return err
+	}
 
 	// TUN mode binds xray's outbound sockets to the physical interface so
 	// direct-tagged traffic exits via the NIC instead of looping back into the
@@ -193,6 +199,7 @@ func (s *Service) connectLocked() error {
 
 	cfgJSON, err := xrayconf.BuildMulti(servers, s.state.Profile, xrayconf.Options{
 		SocksPort: port,
+		ProbePort: probePort,
 		LogFile:   s.xrayLogPath(),
 		LogLevel:  s.state.Settings.LogLevel,
 		// Mux tames the Telegram connection storm. It drops the xtls-rprx-vision
@@ -296,6 +303,7 @@ func (s *Service) connectLocked() error {
 		s.startNetWatch(bindIface)
 	}
 	s.bus.Append("connected")
+	s.startHealth(probePort)
 	s.setConn(ConnConnected, "")
 	return nil
 }
@@ -363,6 +371,7 @@ func (s *Service) disconnectLocked() error {
 	s.connector = nil
 	s.stopTailing()
 	s.stopNetWatch()
+	s.stopHealth()
 	s.bus.Append("disconnected")
 	s.setConn(ConnDisconnected, "")
 	return nil

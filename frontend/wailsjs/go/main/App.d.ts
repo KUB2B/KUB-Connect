@@ -7,6 +7,8 @@ export function AddServer(arg1:string):Promise<void>;
 
 export function AutoStatus():Promise<app.AutoStatusDTO>;
 
+export function CheckHealth():Promise<void>;
+
 export function CheckUpdate():Promise<main.UpdateInfo>;
 
 export function Connect():Promise<void>;
