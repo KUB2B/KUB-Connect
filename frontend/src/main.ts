@@ -698,7 +698,8 @@ function renderAutoStatus() {
   const st = autoStatus;
   const cur = st && st.current >= 0 ? st.servers.find((s) => s.index === st.current) : undefined;
   const srv = cur ? current.servers[cur.index] : undefined;
-  if (current.health?.state !== "fail") {
+  // Without balancer data, a health verdict (render() wrote it) says more.
+  if (current.health?.state !== "fail" && (srv || current.health?.state !== "ok")) {
     $("status-description").textContent = srv && cur
       ? `Авто · сейчас через ${srv.name || srv.host} · ${cur.delayMs} мс`
       : "Авто · проверяем серверы…";
@@ -747,15 +748,22 @@ function renderSubWarning(state: State) {
 }
 
 // verifying: the tunnel is up but not yet proven — the first health check is
-// running, or (Авто) the balancer hasn't measured the servers yet. Shown as
-// an in-between "connecting" phase instead of a premature "Подключено".
+// running, or (Авто, when there is no health check) the balancer hasn't
+// measured the servers yet. Shown as an in-between "connecting" phase
+// instead of a premature "Подключено". A health verdict (ok/fail) always
+// ends it, and it never lasts longer than verifyMaxMs, so it can't get stuck
+// on a missing auto status (fewer than 2 usable servers, a failed poll).
+const verifyMaxMs = 30_000;
+let connectedSince = 0;
+let lastRenderedConn = "";
+
 function verifying(state: State): boolean {
-  if (state.conn !== "connected" || state.health?.state === "fail" || state.health?.state === "ok" && !state.activeAuto) return false;
-  if (state.health?.state === "checking") return true;
-  if (!state.activeAuto) return false;
+  if (state.conn !== "connected") return false;
+  if (Date.now() - connectedSince > verifyMaxMs) return false;
+  const health = state.health?.state ?? "";
+  if (health === "checking") return true;
+  if (health || !state.activeAuto) return false;
   const st = autoStatus;
-  // Every server measured and none alive: the phase is over (the health
-  // check reports the failure).
   const allChecked = st?.servers.length && st.servers.every((s) => s.checked);
   return !st || (st.current < 0 && !allChecked);
 }
@@ -769,6 +777,12 @@ function renderPhase(state: State) {
 }
 
 function render(state: State) {
+  if (state.conn === "connected" && lastRenderedConn !== "connected") {
+    connectedSince = Date.now();
+    // Re-render when the cap passes, even if no state event arrives.
+    window.setTimeout(() => { if (current) render(current); }, verifyMaxMs + 100);
+  }
+  lastRenderedConn = state.conn;
   const power = $<HTMLButtonElement>("power-btn");
   power.className = `power ${state.conn}`;
   power.disabled = connectionActionPending || state.conn === "connecting" || state.conn === "disconnecting";
