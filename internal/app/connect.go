@@ -13,6 +13,7 @@ import (
 	"github.com/zki/vless-client/internal/logbus"
 	"github.com/zki/vless-client/internal/routing"
 	"github.com/zki/vless-client/internal/store"
+	"github.com/zki/vless-client/internal/vless"
 	"github.com/zki/vless-client/internal/xrayconf"
 )
 
@@ -139,7 +140,8 @@ func (s *Service) connectLocked() error {
 		s.stopTailing()
 		s.stopNetWatch()
 	}
-	if s.state.ActiveServer < 0 || s.state.ActiveServer >= len(s.state.Servers) {
+	servers := s.sessionServers()
+	if len(servers) == 0 {
 		return fmt.Errorf("no active server selected")
 	}
 	mode := s.state.Settings.Mode
@@ -147,8 +149,12 @@ func (s *Service) connectLocked() error {
 		return fmt.Errorf("TUN mode requires administrator/root privileges")
 	}
 
-	srv := s.state.Servers[s.state.ActiveServer]
-	s.bus.Append(fmt.Sprintf("connecting to %s (%s:%d)", srv.Name, srv.Host, srv.Port))
+	if len(servers) == 1 {
+		srv := servers[0]
+		s.bus.Append(fmt.Sprintf("connecting to %s (%s:%d)", srv.Name, srv.Host, srv.Port))
+	} else {
+		s.bus.Append(fmt.Sprintf("connecting: auto, best of %d servers", len(servers)))
+	}
 	s.setConn(ConnConnecting, "")
 
 	// The default local port is shared with other VLESS clients and can be
@@ -178,7 +184,7 @@ func (s *Service) connectLocked() error {
 	// networks. The legacy selective host-route model leaves IPv6 alone.
 	blockIPv6 := mode == store.ModeTUN && (bindIface != "" || s.state.Profile.Full)
 
-	cfgJSON, err := xrayconf.Build(srv, s.state.Profile, xrayconf.Options{
+	cfgJSON, err := xrayconf.BuildMulti(servers, s.state.Profile, xrayconf.Options{
 		SocksPort: port,
 		LogFile:   s.xrayLogPath(),
 		LogLevel:  s.state.Settings.LogLevel,
@@ -207,7 +213,11 @@ func (s *Service) connectLocked() error {
 		cc.TunIP = tunIP
 		cc.TunPrefix = tunPrefix
 		cc.RouteCIDRs = tunRouteCIDRs(s.state.Profile)
-		cc.ServerIPs = resolveServerIPv4(srv.Host)
+		hosts := make([]string, len(servers))
+		for i, sv := range servers {
+			hosts[i] = sv.Host
+		}
+		cc.ServerIPs = resolveServersIPv4(hosts)
 		cc.BlockIPv6 = blockIPv6
 		switch {
 		case bindIface != "":
@@ -281,6 +291,38 @@ func (s *Service) connectLocked() error {
 	s.bus.Append("connected")
 	s.setConn(ConnConnected, "")
 	return nil
+}
+
+// sessionServers is what a session connects to: in auto mode the
+// subscription's servers in list order, otherwise the active server alone.
+// Caller holds s.mu.
+func (s *Service) sessionServers() []*vless.ServerConfig {
+	var out []*vless.ServerConfig
+	if s.state.ActiveAuto != "" {
+		for _, sv := range s.state.Servers {
+			if sv.SubID == s.state.ActiveAuto {
+				out = append(out, sv)
+			}
+		}
+	}
+	if len(out) == 0 {
+		if a := s.activeServer(); a != nil {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// reconnectLocked restarts a live session so it picks up a new server set.
+// Caller holds s.mu.
+func (s *Service) reconnectLocked() error {
+	if s.conn != ConnConnected {
+		return nil
+	}
+	if err := s.disconnectLocked(); err != nil {
+		return err
+	}
+	return s.connectLocked()
 }
 
 // Disconnect stops the capture session.

@@ -67,6 +67,7 @@ func (s *Service) snapshot() StateDTO {
 		Servers:       servers,
 		Subscriptions: subs,
 		ActiveServer:  s.state.ActiveServer,
+		ActiveAuto:    s.state.ActiveAuto,
 		Profile:       profileDTO(s.state.Profile),
 		Settings:      settingsDTO(s.state.Settings),
 		Conn:          string(s.conn),

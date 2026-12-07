@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/zki/vless-client/internal/vless"
@@ -72,20 +73,49 @@ func (s *Service) SetActiveServer(index int) error {
 	if index < 0 || index >= len(s.state.Servers) {
 		return fmt.Errorf("server index %d out of range", index)
 	}
-	prev := s.state.ActiveServer
-	s.state.ActiveServer = index
+	prev, prevAuto := s.state.ActiveServer, s.state.ActiveAuto
+	s.state.ActiveServer, s.state.ActiveAuto = index, ""
 	if err := s.persist(); err != nil {
-		s.state.ActiveServer = prev
+		s.state.ActiveServer, s.state.ActiveAuto = prev, prevAuto
 		return err
 	}
 	s.emitState()
 	// Switch a live session over; otherwise the UI shows the new server as
 	// active while traffic still flows through the old one.
-	if index != prev && s.conn == ConnConnected {
-		if err := s.disconnectLocked(); err != nil {
-			return err
-		}
-		return s.connectLocked()
+	if index != prev || prevAuto != "" {
+		return s.reconnectLocked()
 	}
 	return nil
+}
+
+// SetAuto balances over the servers of subscription subID ("" turns auto
+// off and returns to the single active server). A live session is restarted.
+func (s *Service) SetAuto(subID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if subID != "" {
+		if s.findSub(subID) == nil {
+			return errors.New("подписка не найдена")
+		}
+		n := 0
+		for _, sv := range s.state.Servers {
+			if sv.SubID == subID {
+				n++
+			}
+		}
+		if n < 2 {
+			return errors.New("Авто доступно для подписки с несколькими серверами")
+		}
+	}
+	prev := s.state.ActiveAuto
+	if subID == prev {
+		return nil
+	}
+	s.state.ActiveAuto = subID
+	if err := s.persist(); err != nil {
+		s.state.ActiveAuto = prev
+		return err
+	}
+	s.emitState()
+	return s.reconnectLocked()
 }

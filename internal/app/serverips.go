@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,33 @@ func resolveServerIPv4(host string) []string {
 	out := make([]string, 0, len(addrs))
 	for _, a := range addrs {
 		out = append(out, a.String())
+	}
+	return out
+}
+
+// resolveServersIPv4 resolves every host in parallel (each bounded by
+// serverLookupTimeout, so the total is too) and returns the deduplicated
+// IPv4 addresses in host order.
+func resolveServersIPv4(hosts []string) []string {
+	res := make([][]string, len(hosts))
+	var wg sync.WaitGroup
+	for i, h := range hosts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res[i] = resolveServerIPv4(h)
+		}()
+	}
+	wg.Wait()
+	var out []string
+	seen := map[string]bool{}
+	for _, ips := range res {
+		for _, ip := range ips {
+			if !seen[ip] {
+				seen[ip] = true
+				out = append(out, ip)
+			}
+		}
 	}
 	return out
 }

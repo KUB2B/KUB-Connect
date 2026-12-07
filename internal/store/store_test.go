@@ -234,3 +234,17 @@ func TestSaveLoadSubscriptionRoundTrip(t *testing.T) {
 		t.Fatalf("SubID = %q", out.Servers[0].SubID)
 	}
 }
+
+func TestLoadLegacyWithoutActiveAuto(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(path, []byte(`{"activeServer":0}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.ActiveAuto != "" {
+		t.Fatalf("ActiveAuto = %q", s.ActiveAuto)
+	}
+}

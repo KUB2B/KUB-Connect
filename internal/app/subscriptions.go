@@ -128,10 +128,14 @@ func (s *Service) RemoveSubscription(id string) error {
 		return errors.New("подписка не найдена")
 	}
 	active := s.activeServer()
-	if active != nil && active.SubID == id && s.connector != nil {
+	inUse := s.state.ActiveAuto == id || (active != nil && active.SubID == id)
+	if inUse && s.connector != nil {
 		return fmt.Errorf("сервер используется — сначала отключитесь")
 	}
-	prevServers, prevSubs, prevActive := s.state.Servers, s.state.Subscriptions, s.state.ActiveServer
+	prevServers, prevSubs, prevActive, prevAuto := s.state.Servers, s.state.Subscriptions, s.state.ActiveServer, s.state.ActiveAuto
+	if s.state.ActiveAuto == id {
+		s.state.ActiveAuto = ""
+	}
 
 	var subs []*store.Subscription
 	for _, sub := range s.state.Subscriptions {
@@ -151,7 +155,7 @@ func (s *Service) RemoveSubscription(id string) error {
 		s.state.ActiveServer = 0
 	}
 	if err := s.persist(); err != nil {
-		s.state.Servers, s.state.Subscriptions, s.state.ActiveServer = prevServers, prevSubs, prevActive
+		s.state.Servers, s.state.Subscriptions, s.state.ActiveServer, s.state.ActiveAuto = prevServers, prevSubs, prevActive, prevAuto
 		return err
 	}
 	s.emitState()
@@ -163,9 +167,15 @@ func (s *Service) RemoveSubscription(id string) error {
 // it vanished from the subscription, the first new server takes its place and
 // a live session is restarted on it. Caller holds s.mu.
 func (s *Service) applyLocked(sub *store.Subscription, res *subscription.Result, isNew bool) error {
-	prevServers, prevSubs, prevActive := s.state.Servers, s.state.Subscriptions, s.state.ActiveServer
+	prevServers, prevSubs, prevActive, prevAuto := s.state.Servers, s.state.Subscriptions, s.state.ActiveServer, s.state.ActiveAuto
 	prevSub := *sub
 
+	var oldSubServers []*vless.ServerConfig
+	for _, sv := range s.state.Servers {
+		if sv.SubID == sub.ID {
+			oldSubServers = append(oldSubServers, sv)
+		}
+	}
 	active := s.activeServer()
 	for _, sv := range res.Servers {
 		sv.SubID = sub.ID
@@ -216,22 +226,38 @@ func (s *Service) applyLocked(sub *store.Subscription, res *subscription.Result,
 	if isNew {
 		s.state.Subscriptions = append(append([]*store.Subscription(nil), s.state.Subscriptions...), sub)
 	}
+	// Like Hiddify: a new multi-server subscription is balanced right away.
+	enableAuto := isNew && len(res.Servers) >= 2
+	if enableAuto {
+		s.state.ActiveAuto = sub.ID
+		s.state.ActiveServer = indexOf(servers, res.Servers[0])
+	}
+	autoChanged := s.state.ActiveAuto == sub.ID && !sameConfigs(oldSubServers, res.Servers)
 
 	if err := s.persist(); err != nil {
-		s.state.Servers, s.state.Subscriptions, s.state.ActiveServer = prevServers, prevSubs, prevActive
+		s.state.Servers, s.state.Subscriptions, s.state.ActiveServer, s.state.ActiveAuto = prevServers, prevSubs, prevActive, prevAuto
 		*sub = prevSub
 		return err
 	}
 	s.bus.Append(fmt.Sprintf("info: subscription %s: %d servers, %d skipped", subHost(sub.URL), len(res.Servers), res.Skipped))
 	s.emitState()
 
-	if switchActive && s.conn == ConnConnected {
-		if err := s.disconnectLocked(); err != nil {
-			return err
-		}
-		return s.connectLocked()
+	if autoChanged || (switchActive && s.state.ActiveAuto == "") {
+		return s.reconnectLocked()
 	}
 	return nil
+}
+
+func sameConfigs(a, b []*vless.ServerConfig) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !sameConfig(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) findSub(id string) *store.Subscription {

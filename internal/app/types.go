@@ -193,6 +193,7 @@ type StateDTO struct {
 	Servers       []ServerDTO       `json:"servers"`
 	Subscriptions []SubscriptionDTO `json:"subscriptions"`
 	ActiveServer  int               `json:"activeServer"`
+	ActiveAuto    string            `json:"activeAuto"`
 	Profile       ProfileDTO        `json:"profile"`
 	Settings      SettingsDTO       `json:"settings"`
 	Conn          string            `json:"conn"`

@@ -81,8 +81,11 @@ type State struct {
 	Servers       []*vless.ServerConfig `json:"servers"`
 	Subscriptions []*Subscription       `json:"subscriptions"`
 	ActiveServer  int                   `json:"activeServer"`
-	Profile       routing.Profile       `json:"profile"`
-	Settings      Settings              `json:"settings"`
+	// ActiveAuto is the ID of the subscription whose servers are balanced
+	// ("Авто"); "" = the single ActiveServer is used.
+	ActiveAuto string          `json:"activeAuto"`
+	Profile    routing.Profile `json:"profile"`
+	Settings   Settings        `json:"settings"`
 	// PendingConnect is a one-shot intent set before an elevated restart so the
 	// new instance auto-connects once, regardless of the AutoConnect setting.
 	// Cleared after it is consumed on startup.
