@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.10.0 — 2026-12-21
+
+### Добавлено
+- Пресет **Mango Office** (подсети AS39684 Mango Telecom + 178.248.236.69,
+  домены mango-office.ru / mangotele.com).
+
 ## v1.9.2 — 2026-12-07
 
 ### Исправлено
