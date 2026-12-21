@@ -67,6 +67,15 @@ var Presets = []Preset{
 	{Key: "spotify", Title: "Spotify", Domains: []string{"geosite:spotify"}},
 	{Key: "openai", Title: "ChatGPT (OpenAI)", Domains: []string{"geosite:openai"}},
 	{Key: "anthropic", Title: "Claude (Anthropic)", Domains: []string{"geosite:anthropic"}},
+	// Mango Office: all prefixes announced by AS39684 (Mango Telecom, RIPEstat
+	// 2026-12) + 178.248.236.69 as /32 only: it sits in a shared HLL/Qrator
+	// anti-DDoS range, the rest of that /23 is other customers.
+	{Key: "mango", Title: "Mango Office", Domains: []string{"domain:mango-office.ru", "domain:mangotele.com"}, IPs: []string{
+		"81.88.80.0/22", "81.88.84.0/24", "81.88.85.0/24", "81.88.86.0/24", "81.88.87.0/24",
+		"81.88.88.0/24", "81.88.89.0/24", "81.88.94.0/24", "81.88.95.0/24",
+		"185.200.140.0/24", "185.200.141.0/24", "185.200.142.0/24",
+		"178.248.236.69/32",
+	}},
 }
 
 // PresetByKey returns the preset with the given key, or false.
