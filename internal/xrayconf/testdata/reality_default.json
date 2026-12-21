@@ -89,20 +89,6 @@
       {
         "type": "field",
         "outboundTag": "direct",
-        "domain": [
-          "geosite:category-ru"
-        ]
-      },
-      {
-        "type": "field",
-        "outboundTag": "direct",
-        "ip": [
-          "geoip:ru"
-        ]
-      },
-      {
-        "type": "field",
-        "outboundTag": "direct",
         "ip": [
           "geoip:private"
         ]

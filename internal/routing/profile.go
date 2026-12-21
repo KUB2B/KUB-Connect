@@ -139,7 +139,7 @@ type Rule struct {
 }
 
 // Rules returns the ordered rule list. Order encodes priority:
-// forced-direct RU first, then private, then proxy matches, then a
+// direct exceptions first, then private, then proxy matches, then a
 // catch-all direct (whitelist: anything unmatched goes direct).
 func (p Profile) Rules() []Rule {
 	if p.Full {
@@ -148,13 +148,8 @@ func (p Profile) Rules() []Rule {
 
 	var rules []Rule
 	rules = append(rules, p.directExceptions()...)
-
-	if p.ForceRUDirect {
-		rules = append(rules,
-			Rule{Outbound: OutboundDirect, Domains: []string{"geosite:category-ru"}},
-			Rule{Outbound: OutboundDirect, IPs: []string{"geoip:ru"}},
-		)
-	}
+	// No RU-direct here: unmatched traffic already goes direct, so a forced
+	// RU rule could only override proxy matches (RU-hosted presets/custom IPs).
 	rules = append(rules, Rule{Outbound: OutboundDirect, IPs: []string{"geoip:private"}})
 
 	if p.Telegram {

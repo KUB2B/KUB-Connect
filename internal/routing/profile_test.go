@@ -11,11 +11,12 @@ func TestRulesWhitelistDefault(t *testing.T) {
 	}
 	rules := p.Rules()
 
-	if rules[0].Outbound != OutboundDirect {
-		t.Fatalf("rule[0].Outbound = %q, want direct", rules[0].Outbound)
-	}
-	if !contains(rules[0].Domains, "geosite:category-ru") {
-		t.Errorf("rule[0] domains = %v, want geosite:category-ru", rules[0].Domains)
+	// RU-direct is a full-tunnel option: in whitelist it would only override
+	// proxy matches (RU-hosted presets such as Mango Office never reach the VPN).
+	for _, r := range rules {
+		if contains(r.Domains, "geosite:category-ru") || contains(r.IPs, "geoip:ru") {
+			t.Fatalf("whitelist must ignore ForceRUDirect, got %+v", r)
+		}
 	}
 
 	last := rules[len(rules)-1]
