@@ -151,12 +151,28 @@ func (p *Proxy) serve(c net.Conn) error {
 	}
 	p.seen(1)
 	defer p.seen(-1)
+	served, finish := context.WithCancel(context.Background())
+	defer finish()
 
 	dc, media := int(idx), idx < 0
 	if media {
 		dc = -dc
 	}
-	ws, err := dialWeb(p.ctx, p.cfg.Dial, dc, media)
+	// Stop must not wait for a stalled network: closing the TCP connection ends a
+	// blocked handshake or upload at once.
+	base := p.cfg.Dial
+	if base == nil {
+		base = (&net.Dialer{}).DialContext
+	}
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		up, err := base(ctx, network, addr)
+		if err == nil {
+			unhook := context.AfterFunc(p.ctx, func() { up.Close() })
+			context.AfterFunc(served, func() { unhook() })
+		}
+		return up, err
+	}
+	ws, err := dialWeb(p.ctx, dial, dc, media)
 	if err != nil {
 		return fmt.Errorf("DC%d: %w", dc, err)
 	}

@@ -191,8 +191,8 @@ func TestPresetByKey_Anthropic(t *testing.T) {
 // A bare domain is a plain substring match in xray ("x.com" would also catch
 // netflix.com), so it must be emitted as a domain: rule.
 func TestCustomDomainsMatchWholeDomain(t *testing.T) {
-	in := []string{"x.com", "geosite:google", "full:a.com", "regexp:.*b$", "keyword:c", "domain:d.com", "intranet"}
-	want := []string{"domain:x.com", "geosite:google", "full:a.com", "regexp:.*b$", "keyword:c", "domain:d.com", "intranet"}
+	in := []string{"x.com", "geosite:google", "full:a.com", "regexp:.*b$", "keyword:c", "domain:d.com", "intranet", "google."}
+	want := []string{"domain:x.com", "geosite:google", "full:a.com", "regexp:.*b$", "keyword:c", "domain:d.com", "intranet", "google."}
 	for _, full := range []bool{false, true} {
 		p := Profile{Full: full, CustomDirectDomains: in}
 		if got := p.Rules()[0].Domains; !slices.Equal(got, want) {

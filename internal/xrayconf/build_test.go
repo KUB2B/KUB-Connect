@@ -378,3 +378,15 @@ func TestBuildPostQuantum(t *testing.T) {
 		t.Errorf("mldsa65Verify not passed: %+v", out.StreamSettings.RealitySettings)
 	}
 }
+
+// "Авто" skips servers that fail Check; one bad link must not stop the rest.
+func TestCheckRejectsBadPQV(t *testing.T) {
+	s := &vless.ServerConfig{UUID: "b831381d-6324-4d53-ad4f-8cda48b30811", Host: "h.com", Port: 443, Security: vless.SecurityReality, PublicKey: "k", PQV: "junk"}
+	if Check(s) == nil {
+		t.Error("a malformed pqv passed")
+	}
+	s.PQV = strings.Repeat("A", 2603) // 1952 bytes in raw base64
+	if err := Check(s); err != nil {
+		t.Error(err)
+	}
+}

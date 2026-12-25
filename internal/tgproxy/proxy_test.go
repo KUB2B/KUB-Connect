@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -282,4 +283,64 @@ func TestStopClosesClients(t *testing.T) {
 		t.Fatalf("the port was not released: %v", err)
 	}
 	again.Stop()
+}
+
+// Quitting must not wait for a network that stopped taking data.
+func TestStopDuringStall(t *testing.T) {
+	t.Run("handshake", func(t *testing.T) {
+		silent, _ := net.Listen("tcp", "127.0.0.1:0")
+		defer silent.Close()
+		dialed := make(chan struct{})
+		stopQuickly(t, dialed, func(ctx context.Context, network, _ string) (net.Conn, error) {
+			defer close(dialed)
+			return (&net.Dialer{}).DialContext(ctx, network, silent.Addr().String())
+		})
+	})
+	t.Run("upload", func(t *testing.T) {
+		f := newFakeDC(t, echo)
+		stalled := make(chan struct{})
+		stopQuickly(t, stalled, func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := f.dial(ctx, network, addr)
+			return &stallingConn{Conn: c, stalled: stalled, closed: make(chan struct{})}, err
+		})
+	})
+}
+
+func stopQuickly(t *testing.T, stalled chan struct{}, dial DialFunc) {
+	t.Helper()
+	secret := NewSecret()
+	p, err := Start(Config{Secret: secret, Dial: dial})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, w, _ := connect(t, p, secret, tagIntermediate, 2)
+	go w.Write(packet(tagIntermediate, 1<<20))
+	<-stalled
+	begin := time.Now()
+	p.Stop()
+	if d := time.Since(begin); d > 2*time.Second {
+		t.Errorf("Stop took %v", d)
+	}
+}
+
+// stallingConn blocks big writes until it is closed, like a full send buffer.
+type stallingConn struct {
+	net.Conn
+	sent            int
+	stalled, closed chan struct{}
+	full, once      sync.Once
+}
+
+func (c *stallingConn) Write(b []byte) (int, error) {
+	if c.sent += len(b); c.sent > 64<<10 {
+		c.full.Do(func() { close(c.stalled) })
+		<-c.closed
+		return 0, net.ErrClosed
+	}
+	return c.Conn.Write(b)
+}
+
+func (c *stallingConn) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.Conn.Close()
 }

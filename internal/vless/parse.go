@@ -54,7 +54,9 @@ func Parse(link string) (*ServerConfig, error) {
 	case "raw": // tcp's current name
 		cfg.Network = NetworkTCP
 	}
-	if cfg.Encryption == "none" {
+	// The only scheme xray knows. Anything else ("none", "auto", …) would make it
+	// refuse the whole config.
+	if !strings.HasPrefix(cfg.Encryption, "mlkem768x25519plus.") {
 		cfg.Encryption = ""
 	}
 	if cfg.Network != NetworkXHTTP {

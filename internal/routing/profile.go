@@ -122,11 +122,11 @@ func (p Profile) presetMatches() (domains, ips []string) {
 // domainRules turns user entries into xray domain rules. xray treats an entry
 // without a prefix as a substring ("x.com" also matches netflix.com), so a bare
 // domain becomes "domain:<entry>" (itself and its subdomains). Prefixed entries
-// and dotless words, which only make sense as a substring, pass through.
+// dotless words and "google.", which only make sense as a substring, pass through.
 func domainRules(entries []string) []string {
 	out := make([]string, len(entries))
 	for i, e := range entries {
-		if strings.Contains(e, ".") && !strings.Contains(e, ":") {
+		if strings.Contains(e, ".") && !strings.Contains(e, ":") && !strings.HasSuffix(e, ".") {
 			e = "domain:" + e
 		}
 		out[i] = e

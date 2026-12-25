@@ -132,7 +132,9 @@ func TestParsePostQuantum(t *testing.T) {
 	if c.Encryption != "mlkem768x25519plus.native.0rtt.KEY" || c.PQV != "VERIFY" {
 		t.Errorf("Encryption = %q, PQV = %q", c.Encryption, c.PQV)
 	}
-	if c, _ := Parse("vless://id@h.com:443?encryption=none"); c.Encryption != "" {
-		t.Errorf(`encryption=none must be stored as "", got %q`, c.Encryption)
+	for _, v := range []string{"none", "None", "auto", "zero"} {
+		if c, _ := Parse("vless://id@h.com:443?encryption=" + v); c.Encryption != "" {
+			t.Errorf(`encryption=%s must be stored as "", got %q`, v, c.Encryption)
+		}
 	}
 }

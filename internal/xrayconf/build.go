@@ -1,7 +1,9 @@
 package xrayconf
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/zki/vless-client/internal/routing"
@@ -272,6 +274,11 @@ type ruleJSON struct {
 // Check reports whether s can be turned into an outbound (e.g. hysteria2
 // insecure=1 without pinSHA256 cannot).
 func Check(s *vless.ServerConfig) error {
+	if s.PQV != "" && s.Security == vless.SecurityReality { // xray refuses the whole config over a malformed key
+		if key, err := base64.RawURLEncoding.DecodeString(s.PQV); err != nil || len(key) != 1952 {
+			return errors.New("invalid pqv (ML-DSA-65 key)")
+		}
+	}
 	_, err := buildProxyOutbound(s, false)
 	return err
 }

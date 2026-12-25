@@ -423,8 +423,10 @@ func (a *App) DownloadAndInstall() error {
 		wruntime.EventsEmit(a.ctx, "update-progress", map[string]int64{"done": done, "total": total})
 	}
 	err = updater.Download(a.ctx, asset, dst, proxy, progress)
-	if vpn := a.svc.VPNProxy(); err != nil && proxy == "" && vpn != "" {
-		err = updater.Download(a.ctx, asset, dst, vpn, progress) // GitHub's file host may be blocked separately
+	if err != nil && proxy == "" && a.svc != nil { // GitHub's file host may be blocked separately
+		if vpn := a.svc.VPNProxy(); vpn != "" {
+			err = updater.Download(a.ctx, asset, dst, vpn, progress)
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("скачивание: %w", err)
