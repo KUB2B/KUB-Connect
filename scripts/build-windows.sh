@@ -38,6 +38,7 @@ if [ "${WIN7:-0}" = "1" ]; then
   scripts/fetch-go-win7.sh
   GOROOT="$(cd "${GO_WIN7_DIR:-.go-win7}" && pwd)"
   export GOROOT
+  export GOTOOLCHAIN=local # never let go swap in the official toolchain: it crashes on Win7
   export PATH="${GOROOT}/bin:${PATH}"
 fi
 

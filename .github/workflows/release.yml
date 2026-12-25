@@ -51,11 +51,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/go/bin/wails
-          key: wails-v2.12.0-${{ runner.os }}
+          key: wails-${{ runner.os }}-${{ hashFiles('go.mod') }}
 
       - name: Install Wails
         if: steps.cache-wails.outputs.cache-hit != 'true'
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
+        # No @version: built from go.mod, whose newer x/tools can load Go 1.27.
+        run: go install github.com/wailsapp/wails/v2/cmd/wails
 
       - name: Ensure wails on PATH
         run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
@@ -100,6 +101,7 @@ jobs:
           scripts/fetch-go-win7.sh
           export KUB_WIN7=1 # installer skips its Win10+ check (kub_oscheck.nsh)
           export GOROOT="$PWD/.go-win7"
+          export GOTOOLCHAIN=local # never let go swap in the official toolchain: it crashes on Win7
           export PATH="$GOROOT/bin:$PATH"
           go version
           wails build -platform windows/amd64 -tags wails \

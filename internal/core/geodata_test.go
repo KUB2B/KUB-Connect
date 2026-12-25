@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xtls/xray-core/app/router"
+	"github.com/xtls/xray-core/common/geodata"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/zki/vless-client/internal/routing"
@@ -35,13 +35,13 @@ func TestShippedGeoDataHasRequiredCategories(t *testing.T) {
 	if err != nil {
 		t.Skipf("no geosite.dat in %s: %v", dir, err)
 	}
-	var sites router.GeoSiteList
+	var sites geodata.GeoSiteList
 	if err := proto.Unmarshal(raw, &sites); err != nil {
 		t.Fatalf("parse geosite.dat: %v", err)
 	}
 	for _, e := range sites.Entry {
 		if len(e.Domain) > 0 {
-			delete(wantSites, strings.ToUpper(e.CountryCode))
+			delete(wantSites, strings.ToUpper(e.Code))
 		}
 	}
 	for name := range wantSites {
@@ -60,13 +60,13 @@ func TestShippedGeoDataHasRequiredCategories(t *testing.T) {
 	if err != nil {
 		t.Skipf("no geoip.dat in %s: %v", dir, err)
 	}
-	var ips router.GeoIPList
+	var ips geodata.GeoIPList
 	if err := proto.Unmarshal(raw, &ips); err != nil {
 		t.Fatalf("parse geoip.dat: %v", err)
 	}
 	for _, e := range ips.Entry {
 		if len(e.Cidr) > 0 {
-			delete(wantIPs, strings.ToUpper(e.CountryCode))
+			delete(wantIPs, strings.ToUpper(e.Code))
 		}
 	}
 	for name := range wantIPs {

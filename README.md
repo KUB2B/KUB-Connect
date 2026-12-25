@@ -8,9 +8,9 @@ whitelist-маршрутизация (Telegram + кастомные IP/доме�
 
 ## Зависимости
 
-- Go 1.21+
+- Go 1.27.5+ (версия в `go.mod`; более старый Go ≥ 1.21 скачает её сам)
 - Node.js + npm
-- [Wails CLI](https://wails.io/docs/gettingstarted/installation): `go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0`
+- [Wails CLI](https://wails.io/docs/gettingstarted/installation): `go install github.com/wailsapp/wails/v2/cmd/wails` из корня репозитория (без `@версии`: сборка по `go.mod`, иначе CLI не загрузит код под Go 1.27)
 - **Linux:** `libgtk-3-dev libwebkit2gtk-4.1-dev` (Ubuntu 24.04: `webkit2gtk-4.1`)
 - **Windows cross-compile из Linux:** `gcc-mingw-w64-x86-64`, `nsis` (для установщика)
 
@@ -37,7 +37,7 @@ go build ./cmd/headless
 
 ```bash
 scripts/fetch-go-win7.sh
-GOROOT="$PWD/.go-win7" PATH="$PWD/.go-win7/bin:$PATH" \
+GOTOOLCHAIN=local GOROOT="$PWD/.go-win7" PATH="$PWD/.go-win7/bin:$PATH" \
 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ CGO_ENABLED=1 \
   wails build -platform windows/amd64 -tags wails -nsis
 ```

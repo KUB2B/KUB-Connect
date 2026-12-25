@@ -10,7 +10,7 @@
 # Releases: https://github.com/XTLS/go-win7/releases
 set -euo pipefail
 
-GO_WIN7_RELEASE="${GO_WIN7_RELEASE:-patched-1.26.4}"
+GO_WIN7_RELEASE="${GO_WIN7_RELEASE:-patched-1.27.5}"
 GO_WIN7_DIR="${GO_WIN7_DIR:-.go-win7}"
 ASSET="go-for-win7-linux-amd64.zip"
 URL="https://github.com/XTLS/go-win7/releases/download/${GO_WIN7_RELEASE}/${ASSET}"
@@ -23,7 +23,8 @@ case "$GO_WIN7_DIR" in
   *)  DEST="${ROOT}/${GO_WIN7_DIR}" ;; # relative: anchor to repo root
 esac
 
-if [ -x "${DEST}/bin/go" ]; then
+# A cached toolchain of another release is replaced, not reused.
+if [ "$(cat "${DEST}/.kub-release" 2>/dev/null)" = "$GO_WIN7_RELEASE" ]; then
   echo "go-win7 toolchain already present: ${DEST}"
   exit 0
 fi
@@ -52,6 +53,8 @@ if [ -d "${DEST}/go" ]; then
 fi
 # zip extraction drops the exec bit on the toolchain binaries.
 chmod -R +x "${DEST}/bin" "${DEST}/pkg/tool" 2>/dev/null || true
+
+echo "$GO_WIN7_RELEASE" > "${DEST}/.kub-release"
 
 echo "Installed go-win7 toolchain: ${DEST}"
 "${DEST}/bin/go" version

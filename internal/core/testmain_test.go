@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	router "github.com/xtls/xray-core/app/router"
+	"github.com/xtls/xray-core/common/geodata"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -22,30 +22,30 @@ func TestMain(m *testing.M) {
 	// Build minimal geosite.dat with stub domain entries.
 	// Each entry must have at least one domain so that routing rules built
 	// from these lookups are non-empty (xray-core rejects rules with no conditions).
-	geosite := &router.GeoSiteList{
-		Entry: []*router.GeoSite{
+	geosite := &geodata.GeoSiteList{
+		Entry: []*geodata.GeoSite{
 			{
-				CountryCode: "CATEGORY-RU",
-				Domain: []*router.Domain{
-					{Type: router.Domain_Domain, Value: "ru"},
+				Code: "CATEGORY-RU",
+				Domain: []*geodata.Domain{
+					{Type: geodata.Domain_Domain, Value: "ru"},
 				},
 			},
 			{
-				CountryCode: "TELEGRAM",
-				Domain: []*router.Domain{
-					{Type: router.Domain_Domain, Value: "telegram.org"},
+				Code: "TELEGRAM",
+				Domain: []*geodata.Domain{
+					{Type: geodata.Domain_Domain, Value: "telegram.org"},
 				},
 			},
 			{
-				CountryCode: "YOUTUBE",
-				Domain: []*router.Domain{
-					{Type: router.Domain_Domain, Value: "youtube.com"},
+				Code: "YOUTUBE",
+				Domain: []*geodata.Domain{
+					{Type: geodata.Domain_Domain, Value: "youtube.com"},
 				},
 			},
 			{
-				CountryCode: "WHATSAPP",
-				Domain: []*router.Domain{
-					{Type: router.Domain_Domain, Value: "whatsapp.net"},
+				Code: "WHATSAPP",
+				Domain: []*geodata.Domain{
+					{Type: geodata.Domain_Domain, Value: "whatsapp.net"},
 				},
 			},
 		},
@@ -60,27 +60,27 @@ func TestMain(m *testing.M) {
 
 	// Build minimal geoip.dat with stub CIDR entries.
 	// Each entry must have at least one CIDR so routing rules are non-empty.
-	geoip := &router.GeoIPList{
-		Entry: []*router.GeoIP{
+	geoip := &geodata.GeoIPList{
+		Entry: []*geodata.GeoIP{
 			{
-				CountryCode: "RU",
-				Cidr:        []*router.CIDR{ipv4CIDR("1.2.3.0", 24)},
+				Code: "RU",
+				Cidr: []*geodata.CIDR{ipv4CIDR("1.2.3.0", 24)},
 			},
 			{
-				CountryCode: "PRIVATE",
-				Cidr: []*router.CIDR{
+				Code: "PRIVATE",
+				Cidr: []*geodata.CIDR{
 					ipv4CIDR("127.0.0.0", 8),
 					ipv4CIDR("10.0.0.0", 8),
 					ipv4CIDR("192.168.0.0", 16),
 				},
 			},
 			{
-				CountryCode: "TELEGRAM",
-				Cidr:        []*router.CIDR{ipv4CIDR("149.154.160.0", 20)},
+				Code: "TELEGRAM",
+				Cidr: []*geodata.CIDR{ipv4CIDR("149.154.160.0", 20)},
 			},
 			{
-				CountryCode: "FACEBOOK",
-				Cidr:        []*router.CIDR{ipv4CIDR("157.240.0.0", 16)},
+				Code: "FACEBOOK",
+				Cidr: []*geodata.CIDR{ipv4CIDR("157.240.0.0", 16)},
 			},
 		},
 	}
@@ -98,6 +98,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func ipv4CIDR(ip string, prefix uint32) *router.CIDR {
-	return &router.CIDR{Ip: net.ParseIP(ip).To4(), Prefix: prefix}
+func ipv4CIDR(ip string, prefix uint32) *geodata.CIDR {
+	return &geodata.CIDR{Ip: net.ParseIP(ip).To4(), Prefix: prefix}
 }
