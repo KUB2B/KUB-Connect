@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.11.0 — 2026-12-25
 
 ### Добавлено
 - Режим **«Telegram без VPN»**: Telegram работает, даже если VPN-сервер
