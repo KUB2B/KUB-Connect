@@ -14,7 +14,12 @@ type Options struct {
 	// ProbePort adds a local SOCKS inbound whose traffic always goes to the
 	// proxy (health checks must not leak direct in whitelist mode). 0 = none.
 	ProbePort int
-	LogFile   string // optional path for xray's error log (empty = stdout/default)
+	// SocksPassword / ProbePassword protect the two local inbounds: any program
+	// on the computer could otherwise use them to learn the server's IP. Proxy
+	// mode leaves SocksPassword empty: the system proxy cannot carry one.
+	SocksPassword string
+	ProbePassword string
+	LogFile       string // optional path for xray's error log (empty = stdout/default)
 	// LogLevel is xray's log.loglevel (error/warning/debug). Empty defaults to
 	// warning.
 	LogLevel string
@@ -71,9 +76,11 @@ type policyConf struct {
 const (
 	BalancerTag    = "proxy"
 	balancedPrefix = "proxy-"
-	probeURL       = "https://www.gstatic.com/generate_204"
 	probeInterval  = "2m"
 )
+
+// ProbeURL is what balanced servers are checked against (var for tests).
+var ProbeURL = "https://www.gstatic.com/generate_204"
 
 // Probe is the observatory's latest result for one balanced outbound.
 type Probe struct {
@@ -122,8 +129,24 @@ type inbound struct {
 }
 
 type socksSettings struct {
-	Auth string `json:"auth"`
-	UDP  bool   `json:"udp"`
+	Auth     string         `json:"auth"`
+	Accounts []socksAccount `json:"accounts,omitempty"`
+	UDP      bool           `json:"udp"`
+}
+
+type socksAccount struct {
+	User string `json:"user"`
+	Pass string `json:"pass"`
+}
+
+// SocksUser is the user name of the password-protected local inbounds.
+const SocksUser = "kub"
+
+func socksAuth(password string, udp bool) socksSettings {
+	if password == "" {
+		return socksSettings{Auth: "noauth", UDP: udp}
+	}
+	return socksSettings{Auth: "password", Accounts: []socksAccount{{SocksUser, password}}, UDP: udp}
 }
 
 type sniffing struct {
@@ -307,7 +330,7 @@ func BuildMulti(servers []*vless.ServerConfig, p routing.Profile, opts Options) 
 			Listen:   "127.0.0.1",
 			Port:     opts.SocksPort,
 			Protocol: "socks",
-			Settings: socksSettings{Auth: "noauth", UDP: true},
+			Settings: socksAuth(opts.SocksPassword, true),
 			Sniffing: sniffing{Enabled: true, DestOverride: []string{"http", "tls", "quic"}, RouteOnly: true},
 		}},
 		Outbounds: append(proxyOuts,
@@ -327,7 +350,7 @@ func BuildMulti(servers []*vless.ServerConfig, p routing.Profile, opts Options) 
 			Listen:   "127.0.0.1",
 			Port:     opts.ProbePort,
 			Protocol: "socks",
-			Settings: socksSettings{Auth: "noauth"},
+			Settings: socksAuth(opts.ProbePassword, false),
 		})
 		cfg.Routing.Rules = append([]ruleJSON{{
 			Type:        "field",
@@ -350,7 +373,7 @@ func BuildMulti(servers []*vless.ServerConfig, p routing.Profile, opts Options) 
 		}}
 		cfg.Observatory = &observatoryConf{
 			SubjectSelector:   []string{balancedPrefix},
-			ProbeURL:          probeURL,
+			ProbeURL:          ProbeURL,
 			ProbeInterval:     probeInterval,
 			EnableConcurrency: true,
 		}

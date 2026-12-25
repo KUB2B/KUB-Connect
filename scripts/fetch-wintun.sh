@@ -5,9 +5,8 @@ set -euo pipefail
 
 VERSION="${WINTUN_VERSION:-0.14.1}"
 URL="https://www.wintun.net/builds/wintun-${VERSION}.zip"
-# Optional integrity pin: export WINTUN_ZIP_SHA256=<hash> to enforce. Obtain the
-# expected value from wintun.net; this script does not ship a hardcoded hash.
-ZIP_SHA256="${WINTUN_ZIP_SHA256:-}"
+# Hash of the pinned version; update it together with WINTUN_VERSION.
+ZIP_SHA256="${WINTUN_ZIP_SHA256:-07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51}"
 
 DEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/internal/wintundll"
 TMP="$(mktemp -d)"
@@ -16,12 +15,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "Downloading $URL"
 curl -fSL -o "$TMP/wintun.zip" "$URL"
 
-echo "Downloaded zip SHA256:"
-sha256sum "$TMP/wintun.zip"
-if [ -n "$ZIP_SHA256" ]; then
-  echo "Verifying against WINTUN_ZIP_SHA256"
-  echo "${ZIP_SHA256}  ${TMP}/wintun.zip" | sha256sum -c -
-fi
+echo "${ZIP_SHA256}  ${TMP}/wintun.zip" | sha256sum -c -
 
 unzip -o -q "$TMP/wintun.zip" -d "$TMP"
 cp "$TMP/wintun/bin/amd64/wintun.dll" "$DEST_DIR/wintun_amd64.dll"

@@ -24,6 +24,7 @@ type Service struct {
 	netWatchInterval time.Duration // poll period; zero means defaultNetWatchInterval
 
 	health      HealthDTO
+	vpnProxy    string        // SOCKS URL that always exits through the VPN; "" = none
 	connectedAt time.Time     // zero when not connected
 	session     uint64        // bumped by stopHealth; stale check results are dropped
 	healthStop  func()        // nil when no checks run
@@ -95,6 +96,14 @@ func (s *Service) GetState() StateDTO {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.snapshot()
+}
+
+// VPNProxy returns a local SOCKS URL whose traffic always goes through the VPN,
+// or "" when not connected. It carries a password: do not log it.
+func (s *Service) VPNProxy() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.vpnProxy
 }
 
 // emitState pushes the current snapshot to the frontend. Caller must hold s.mu.

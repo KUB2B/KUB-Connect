@@ -48,8 +48,32 @@ func readWindowsProxyState(k registry.Key) (*windowsProxyState, error) {
 	return s, nil
 }
 
+// A PAC script (AutoConfigURL) takes precedence over ProxyServer, so it is set
+// aside while we are connected. The copy lives in the registry, not in memory,
+// so that ClearStale can bring it back after a crash.
+const (
+	pacValue      = "AutoConfigURL"
+	pacSavedValue = "KUBConnectSavedAutoConfigURL"
+)
+
+// moveValue renames a string value. A missing source is not an error.
+func moveValue(k registry.Key, from, to string) (moved bool, err error) {
+	v, _, err := k.GetStringValue(from)
+	if errors.Is(err, registry.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := k.SetStringValue(to, v); err != nil {
+		return false, err
+	}
+	return true, k.DeleteValue(from)
+}
+
 func restoreWindowsProxyState(k registry.Key, s *windowsProxyState) error {
-	var errs []error
+	_, err := moveValue(k, pacSavedValue, pacValue)
+	errs := []error{err}
 	if s.serverExists {
 		errs = append(errs, k.SetStringValue("ProxyServer", s.server))
 	} else if err := k.DeleteValue("ProxyServer"); err != nil && !errors.Is(err, registry.ErrNotExist) {
@@ -74,9 +98,15 @@ func (p *windowsProxy) Set(host string, port int) error {
 		return fmt.Errorf("read existing proxy: %w", err)
 	}
 	p.saved = saved
-	if err := k.SetStringValue("ProxyServer", proxyServerValue(host, port)); err != nil {
+	if _, err := moveValue(k, pacValue, pacSavedValue); err != nil {
+		restoreErr := restoreWindowsProxyState(k, saved)
 		p.saved = nil
-		return err
+		return errors.Join(fmt.Errorf("set aside the PAC script: %w", err), restoreErr)
+	}
+	if err := k.SetStringValue("ProxyServer", proxyServerValue(host, port)); err != nil {
+		restoreErr := restoreWindowsProxyState(k, saved)
+		p.saved = nil
+		return errors.Join(err, restoreErr)
 	}
 	if err := k.SetDWordValue("ProxyEnable", 1); err != nil {
 		restoreErr := restoreWindowsProxyState(k, saved)

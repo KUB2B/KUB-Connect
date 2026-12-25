@@ -1,9 +1,10 @@
 package core
 
 import (
+	xrouting "github.com/xtls/xray-core/features/routing"
+	"slices"
 	"testing"
 
-	xrouting "github.com/xtls/xray-core/features/routing"
 	"github.com/zki/vless-client/internal/routing"
 	"github.com/zki/vless-client/internal/vless"
 	"github.com/zki/vless-client/internal/xrayconf"
@@ -65,5 +66,38 @@ func TestStickyLoopWiring(t *testing.T) {
 	}
 	if got, _ := r.GetOverrideTarget(xrayconf.BalancerTag); got != "proxy-1" {
 		t.Errorf("override = %q, want proxy-1", got)
+	}
+}
+
+func TestFailover(t *testing.T) {
+	probes := []xrayconf.Probe{
+		{Tag: "proxy-0", Alive: true, DelayMs: 10}, {Tag: "proxy-1", Alive: true, DelayMs: 90},
+		{Tag: "proxy-2", Alive: true, DelayMs: 50}, {Tag: "proxy-3", Alive: false},
+	}
+	only := func(ok ...string) func(string) bool {
+		return func(tag string) bool { return slices.Contains(ok, tag) }
+	}
+	for _, c := range []struct {
+		check func(string) bool
+		want  string
+	}{
+		{only("proxy-1", "proxy-2"), "proxy-2"}, // fastest first
+		{only("proxy-1"), "proxy-1"},            // the fastest is down too
+		{only("proxy-3"), "proxy-0"},            // nothing usable: stay
+	} {
+		if got := failover("proxy-0", probes, c.check); got != c.want {
+			t.Errorf("failover = %s, want %s", got, c.want)
+		}
+	}
+}
+
+func TestCheckDomains(t *testing.T) {
+	for rule, ok := range map[string]bool{
+		"geosite:telegram": true, "domain:a.com": true, "regexp:.*a$": true,
+		"geosite:no-such-category": false, "regexp:(": false,
+	} {
+		if err := CheckDomains([]string{rule}); (err == nil) != ok {
+			t.Errorf("CheckDomains(%s) = %v, want ok=%v", rule, err, ok)
+		}
 	}
 }

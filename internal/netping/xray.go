@@ -8,14 +8,18 @@ import (
 )
 
 // ViaProxy measures a real round trip: an HTTP GET of target through the
-// SOCKS5 proxy at socksAddr (a running xray). Used where a TCP dial says
+// proxy at proxyURL (socks5://, a running xray). Used where a TCP dial says
 // nothing, e.g. Hysteria2 servers that listen on UDP only. Any 2xx/3xx
 // response counts as success.
-func ViaProxy(socksAddr, target string, timeout time.Duration) (time.Duration, error) {
+func ViaProxy(proxyURL, target string, timeout time.Duration) (time.Duration, error) {
+	proxy, err := url.Parse(proxyURL)
+	if err != nil {
+		return 0, err
+	}
 	client := &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
-			Proxy:             http.ProxyURL(&url.URL{Scheme: "socks5", Host: socksAddr}),
+			Proxy:             http.ProxyURL(proxy),
 			DisableKeepAlives: true,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

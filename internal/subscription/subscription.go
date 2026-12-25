@@ -58,8 +58,8 @@ type Result struct {
 
 // Fetch downloads and decodes the subscription at rawURL. A response with no
 // usable vless server is an error, so callers never replace a working list
-// with an empty one.
-func Fetch(ctx context.Context, rawURL, version string) (*Result, error) {
+// with an empty one. proxyURL is an optional SOCKS proxy ("" = system default).
+func Fetch(ctx context.Context, rawURL, version, proxyURL string) (*Result, error) {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, errors.New("ссылка подписки должна начинаться с http:// или https://")
@@ -72,7 +72,15 @@ func Fetch(ctx context.Context, rawURL, version string) (*Result, error) {
 	}
 	// Panels pick the response format by User-Agent; v2rayN gets base64 links.
 	req.Header.Set("User-Agent", "v2rayN/7.0 KUB-Connect/"+version)
-	resp, err := client.Do(req)
+	c := *client
+	if proxyURL != "" {
+		p, err := url.Parse(proxyURL)
+		if err != nil {
+			return nil, err
+		}
+		c.Transport = &http.Transport{Proxy: http.ProxyURL(p), DisableKeepAlives: true}
+	}
+	resp, err := c.Do(req)
 	if err != nil {
 		// Don't echo the URL: it carries the subscription token.
 		var uerr *url.Error

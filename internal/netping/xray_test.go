@@ -35,7 +35,7 @@ func TestViaProxy(t *testing.T) {
 	}
 	defer inst.Stop()
 
-	socks := fmt.Sprintf("127.0.0.1:%d", port)
+	socks := fmt.Sprintf("socks5://127.0.0.1:%d", port)
 	d, err := ViaProxy(socks, target.URL, 5*time.Second)
 	if err != nil || d <= 0 {
 		t.Fatalf("ViaProxy = %v, %v", d, err)

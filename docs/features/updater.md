@@ -34,7 +34,7 @@ HTTP-статус кроме 200 (например, 403 при rate limit).
 
 ## CI / релизы
 
-`.github/workflows/release.yml` — self-hosted раннер, триггер: push тега
+`.github/workflows/release.yml` — раннер GitHub (`ubuntu-latest`), триггер: push тега
 `vX.Y.Z`. Артефакты: Linux-бинарь, `...-windows-amd64-installer.exe`
 (NSIS), `...-windows7-amd64-installer.exe` (сборка через патченный тулчейн
 XTLS go-win7, см. `scripts/fetch-go-win7.sh`). `version` (`version.go`)

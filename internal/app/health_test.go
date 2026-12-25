@@ -24,9 +24,9 @@ func waitHealth(t *testing.T, svc *Service, want string) HealthDTO {
 
 func TestHealthOkAfterConnect(t *testing.T) {
 	svc, _, _ := proxyService(t)
-	svc.deps.HealthCheck = func(port int) (time.Duration, error) {
-		if port <= 0 {
-			t.Errorf("probe port = %d", port)
+	svc.deps.HealthCheck = func(proxyURL string) (time.Duration, error) {
+		if !strings.HasPrefix(proxyURL, "socks5://kub:") {
+			t.Errorf("proxy URL = %q", proxyURL)
 		}
 		return 50 * time.Millisecond, nil
 	}
@@ -44,7 +44,7 @@ func TestHealthFail(t *testing.T) {
 	healthRetry = 10 * time.Millisecond
 	t.Cleanup(func() { healthRetry = prev })
 	svc, _, _ := proxyService(t)
-	svc.deps.HealthCheck = func(int) (time.Duration, error) { return 0, errors.New("timeout") }
+	svc.deps.HealthCheck = func(string) (time.Duration, error) { return 0, errors.New("timeout") }
 	mustAdd(t, svc, sampleLink)
 	if err := svc.Connect(); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestHealthStaleSessionIgnored(t *testing.T) {
 	release := make(chan struct{})
 	calls := make(chan int, 4)
 	n := 0
-	svc.deps.HealthCheck = func(int) (time.Duration, error) {
+	svc.deps.HealthCheck = func(string) (time.Duration, error) {
 		n++
 		my := n
 		calls <- my
@@ -89,7 +89,7 @@ func TestHealthStaleSessionIgnored(t *testing.T) {
 
 func TestHealthClearedOnDisconnect(t *testing.T) {
 	svc, _, _ := proxyService(t)
-	svc.deps.HealthCheck = func(int) (time.Duration, error) { return time.Millisecond, nil }
+	svc.deps.HealthCheck = func(string) (time.Duration, error) { return time.Millisecond, nil }
 	mustAdd(t, svc, sampleLink)
 	if err := svc.Connect(); err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestHealthRetriesSoonAfterFail(t *testing.T) {
 	t.Cleanup(func() { healthRetry = prev })
 	svc, _, _ := proxyService(t)
 	calls := 0
-	svc.deps.HealthCheck = func(int) (time.Duration, error) {
+	svc.deps.HealthCheck = func(string) (time.Duration, error) {
 		calls++
 		if calls == 1 {
 			return 0, errors.New("transient")
@@ -142,7 +142,7 @@ func TestProbePortFailureDoesNotBlockConnect(t *testing.T) {
 	probePort = func() (int, error) { return 0, errors.New("no port") }
 	t.Cleanup(func() { probePort = prev })
 	svc, _, captured := proxyService(t)
-	svc.deps.HealthCheck = func(int) (time.Duration, error) { return time.Millisecond, nil }
+	svc.deps.HealthCheck = func(string) (time.Duration, error) { return time.Millisecond, nil }
 	mustAdd(t, svc, sampleLink)
 	if err := svc.Connect(); err != nil {
 		t.Fatalf("Connect: %v", err)

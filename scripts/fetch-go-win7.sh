@@ -14,8 +14,8 @@ GO_WIN7_RELEASE="${GO_WIN7_RELEASE:-patched-1.27.5}"
 GO_WIN7_DIR="${GO_WIN7_DIR:-.go-win7}"
 ASSET="go-for-win7-linux-amd64.zip"
 URL="https://github.com/XTLS/go-win7/releases/download/${GO_WIN7_RELEASE}/${ASSET}"
-# Optional integrity pin: export GO_WIN7_ZIP_SHA256=<hash> to enforce.
-ZIP_SHA256="${GO_WIN7_ZIP_SHA256:-}"
+# Hash of the pinned release; update it together with GO_WIN7_RELEASE.
+ZIP_SHA256="${GO_WIN7_ZIP_SHA256:-066b2d4a478279c9fb7b8f4bb6ad006d948b24e3207b0483bc7f14df7827c66e}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 case "$GO_WIN7_DIR" in
@@ -35,12 +35,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "Downloading $URL"
 curl -fSL -o "$TMP/go-win7.zip" "$URL"
 
-echo "Downloaded zip SHA256:"
-sha256sum "$TMP/go-win7.zip"
-if [ -n "$ZIP_SHA256" ]; then
-  echo "Verifying against GO_WIN7_ZIP_SHA256"
-  echo "${ZIP_SHA256}  ${TMP}/go-win7.zip" | sha256sum -c -
-fi
+echo "${ZIP_SHA256}  ${TMP}/go-win7.zip" | sha256sum -c -
 
 rm -rf "$DEST"
 mkdir -p "$DEST"

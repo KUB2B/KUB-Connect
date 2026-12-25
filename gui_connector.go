@@ -31,10 +31,11 @@ func (tunAdapter) Stop() error                         { return tun.Stop() }
 // newConnector builds a capture session for the requested mode.
 func newConnector(c app.ConnConfig) (app.Connector, error) {
 	cfg := tunnel.Config{
-		XrayJSON:  c.XrayJSON,
-		SocksHost: c.SocksHost,
-		SocksPort: c.SocksPort,
-		Mode:      c.Mode,
+		XrayJSON:      c.XrayJSON,
+		SocksHost:     c.SocksHost,
+		SocksPort:     c.SocksPort,
+		SocksPassword: c.SocksPassword,
+		Mode:          c.Mode,
 	}
 	deps := tunnel.Deps{Core: coreAdapter{}, Firewall: firewall.New()}
 

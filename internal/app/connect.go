@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -183,6 +185,11 @@ func (s *Service) connectLocked() error {
 		s.bus.Append("warning: no port for the health check, skipping it: " + err.Error())
 	}
 
+	probePassword, socksPassword := rand.Text(), ""
+	if mode == store.ModeTUN { // only our own tun2socks connects there
+		socksPassword = rand.Text()
+	}
+
 	// TUN mode binds xray's outbound sockets to the physical interface so
 	// direct-tagged traffic exits via the NIC instead of looping back into the
 	// TUN under the split-default routes. Discovered before Build because the
@@ -199,10 +206,12 @@ func (s *Service) connectLocked() error {
 	blockIPv6 := mode == store.ModeTUN && (bindIface != "" || s.state.Profile.Full)
 
 	cfgJSON, err := xrayconf.BuildMulti(servers, s.state.Profile, xrayconf.Options{
-		SocksPort: port,
-		ProbePort: probe,
-		LogFile:   s.xrayLogPath(),
-		LogLevel:  s.state.Settings.LogLevel,
+		SocksPort:     port,
+		ProbePort:     probe,
+		SocksPassword: socksPassword,
+		ProbePassword: probePassword,
+		LogFile:       s.xrayLogPath(),
+		LogLevel:      s.state.Settings.LogLevel,
 		// Mux tames the Telegram connection storm. It drops the xtls-rprx-vision
 		// flow, so it only works when the server's client is configured with no
 		// flow. User-gated to avoid breaking vision-only servers.
@@ -217,11 +226,12 @@ func (s *Service) connectLocked() error {
 	}
 
 	cc := ConnConfig{
-		XrayJSON:  cfgJSON,
-		SocksHost: "127.0.0.1",
-		SocksPort: port,
-		Mode:      mode,
-		LogLevel:  s.state.Settings.LogLevel,
+		XrayJSON:      cfgJSON,
+		SocksHost:     "127.0.0.1",
+		SocksPort:     port,
+		SocksPassword: socksPassword,
+		Mode:          mode,
+		LogLevel:      s.state.Settings.LogLevel,
 	}
 	if mode == store.ModeTUN {
 		cc.Device = tunDevice
@@ -306,7 +316,9 @@ func (s *Service) connectLocked() error {
 	s.bus.Append("connected")
 	go s.RefreshStale(time.Now()) // fresh server list; may reconnect if it changed
 	if probe > 0 {
-		s.startHealth(probe)
+		u := url.URL{Scheme: "socks5", User: url.UserPassword(xrayconf.SocksUser, probePassword), Host: fmt.Sprintf("127.0.0.1:%d", probe)}
+		s.vpnProxy = u.String()
+		s.startHealth(s.vpnProxy)
 	}
 	s.connectedAt = time.Now()
 	s.setConn(ConnConnected, "")
@@ -378,6 +390,7 @@ func (s *Service) disconnectLocked() error {
 	s.stopNetWatch()
 	s.stopHealth()
 	s.connectedAt = time.Time{}
+	s.vpnProxy = ""
 	s.bus.Append("disconnected")
 	s.setConn(ConnDisconnected, "")
 	return nil

@@ -44,7 +44,18 @@ func newSubID() string {
 }
 
 func (s *Service) fetchSub(raw string) (*subscription.Result, error) {
-	return subscription.Fetch(context.Background(), raw, s.deps.Version)
+	res, err := subscription.Fetch(context.Background(), raw, s.deps.Version, "")
+	if err == nil {
+		return res, nil
+	}
+	// The panel may be blocked on this network but reachable through the VPN.
+	if proxy := s.VPNProxy(); proxy != "" {
+		if viaVPN, verr := subscription.Fetch(context.Background(), raw, s.deps.Version, proxy); verr == nil {
+			s.bus.Append(fmt.Sprintf("info: subscription %s fetched through the VPN", subHost(raw)))
+			return viaVPN, nil
+		}
+	}
+	return nil, err
 }
 
 // AddSubscription downloads the subscription first and saves it only on

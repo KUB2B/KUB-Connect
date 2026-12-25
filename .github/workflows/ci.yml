@@ -42,3 +42,11 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      # main.go embeds frontend/dist, so the GUI is vetted after it is built.
+      - name: Vet GUI (wails tag)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+          go vet -tags "wails webkit2_41" .
+          GOOS=windows go vet -tags wails .

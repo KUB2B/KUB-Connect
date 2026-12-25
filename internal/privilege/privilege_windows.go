@@ -31,9 +31,9 @@ var (
 )
 
 // RelaunchElevated starts a new elevated instance of the current executable
-// (same args) via the UAC "runas" verb. The caller quits the current instance
+// (same args plus the settings file) via the UAC "runas" verb. The caller quits the current instance
 // after a nil return. Returns ErrElevationDeclined if the user dismisses UAC.
-func RelaunchElevated() error {
+func RelaunchElevated(statePath string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("resolve executable: %w", err)
@@ -43,7 +43,7 @@ func RelaunchElevated() error {
 	dir, _ := syscall.UTF16PtrFromString(filepath.Dir(exe))
 
 	var paramsPtr *uint16
-	if params := joinArgs(relaunchArgs(os.Args[1:], os.Getpid())); params != "" {
+	if params := joinArgs(relaunchArgs(os.Args[1:], os.Getpid(), statePath)); params != "" {
 		paramsPtr, _ = syscall.UTF16PtrFromString(params)
 	}
 

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 
 	"github.com/zki/vless-client/internal/routing"
@@ -53,6 +54,27 @@ func validateIPs(entries []string) error {
 	return nil
 }
 
+// checkNewDomains asks xray about the entries added by this edit. Entries saved
+// earlier are skipped, so an old bad one cannot block every other setting.
+func (s *Service) checkNewDomains(next routing.Profile) error {
+	if s.deps.CheckDomains == nil {
+		return nil
+	}
+	s.mu.Lock()
+	known := slices.Concat(s.state.Profile.CustomProxyDomains, s.state.Profile.CustomDirectDomains)
+	s.mu.Unlock()
+	for _, d := range slices.Concat(next.CustomProxyDomains, next.CustomDirectDomains) {
+		// Only prefixed rules (geosite:, regexp:, …) can be rejected.
+		if !strings.Contains(d, ":") || slices.Contains(known, d) {
+			continue
+		}
+		if err := s.deps.CheckDomains([]string{d}); err != nil {
+			return fmt.Errorf("неизвестная категория или ошибка в правиле: %q", d)
+		}
+	}
+	return nil
+}
+
 func validatePresets(keys []string) error {
 	for _, k := range keys {
 		if _, ok := routing.PresetByKey(k); !ok {
@@ -87,6 +109,10 @@ func (s *Service) UpdateProfile(p ProfileDTO) error {
 		return err
 	}
 	if err := validatePresets(next.ProxyPresets); err != nil {
+		return err
+	}
+
+	if err := s.checkNewDomains(next); err != nil {
 		return err
 	}
 

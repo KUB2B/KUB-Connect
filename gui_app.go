@@ -21,6 +21,7 @@ import (
 	"github.com/zki/vless-client/internal/core"
 	"github.com/zki/vless-client/internal/firewall"
 	"github.com/zki/vless-client/internal/geoassets"
+	"github.com/zki/vless-client/internal/logbus"
 	"github.com/zki/vless-client/internal/netcfg"
 	"github.com/zki/vless-client/internal/netping"
 	"github.com/zki/vless-client/internal/privilege"
@@ -59,6 +60,7 @@ type App struct {
 	ctx          context.Context
 	svc          *app.Service
 	initErr      string
+	statePath    string
 	stateReady   chan struct{} // closed once persisted state has been loaded (or failed)
 	startupReady chan struct{} // closed once geo assets and startup actions are ready
 	trayStop     func()        // tears down the tray on shutdown
@@ -124,12 +126,19 @@ func (a *App) startup(ctx context.Context) {
 		log.Printf("config path: %v", err)
 		statePath = "state.json"
 	}
+	// Elevated under another account: keep using the settings of the user who
+	// started the app.
+	otherAccount := false
+	if p := privilege.StatePath(os.Args[1:]); p != "" && p != statePath {
+		statePath, otherAccount = p, true
+	}
+	a.statePath = statePath
 	logDir := filepath.Dir(statePath)
 	_ = os.MkdirAll(logDir, 0o755)
 
 	// Diagnostic: capture tun2socks engine logs (per-connection lines, device
 	// read errors) to tun.log, since the GUI process has no usable stderr.
-	if f, err := os.OpenFile(filepath.Join(logDir, "tun.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err != nil {
+	if f, err := logbus.CreateCapped(filepath.Join(logDir, "tun.log")); err != nil {
 		log.Printf("tun log: %v", err)
 	} else {
 		tun.SetLogWriter(f)
@@ -148,8 +157,9 @@ func (a *App) startup(ctx context.Context) {
 		OS:                  runtime.GOOS,
 		Version:             version,
 		RealPing:            realPing,
-		HealthCheck: func(port int) (time.Duration, error) {
-			return netping.ViaProxy(fmt.Sprintf("127.0.0.1:%d", port), "https://www.gstatic.com/generate_204", 8*time.Second)
+		CheckDomains:        core.CheckDomains,
+		HealthCheck: func(proxyURL string) (time.Duration, error) {
+			return netping.ViaProxy(proxyURL, "https://www.gstatic.com/generate_204", 8*time.Second)
 		},
 	})
 	if err != nil {
@@ -184,7 +194,10 @@ func (a *App) startup(ctx context.Context) {
 	}
 	// Fire-and-forget: refreshing the OS login entry may spawn launchctl on
 	// macOS; keep it off the startup path so the window appears promptly.
-	go a.svc.ReconcileAutostart()
+	// Another account's login entry is not ours to write.
+	if !otherAccount {
+		go a.svc.ReconcileAutostart()
+	}
 
 	// Subscriptions: refresh now and every 30 min (also after each connect,
 	// see Service.connectLocked) — there is no manual refresh button.
@@ -321,7 +334,7 @@ func (a *App) RelaunchElevated(connectAfter bool) error {
 			return fmt.Errorf("сохранение перед перезапуском: %w", err)
 		}
 	}
-	if err := privilege.RelaunchElevated(); err != nil {
+	if err := privilege.RelaunchElevated(a.statePath); err != nil {
 		if svcErr == nil {
 			// Relaunch failed (e.g. UAC declined); this process keeps running, so
 			// clear the intent to avoid a spurious auto-connect on the next start.
@@ -334,6 +347,23 @@ func (a *App) RelaunchElevated(connectAfter bool) error {
 	}
 	a.quit()
 	return nil
+}
+
+// latestRelease asks GitHub directly, then through the VPN when connected. It
+// returns the proxy that worked ("" = direct).
+func (a *App) latestRelease() (updater.Release, string, error) {
+	rel, err := updater.CheckLatest("")
+	if err == nil {
+		return rel, "", nil
+	}
+	if svc, serr := a.service(); serr == nil {
+		if proxy := svc.VPNProxy(); proxy != "" {
+			if rel, verr := updater.CheckLatest(proxy); verr == nil {
+				return rel, proxy, nil
+			}
+		}
+	}
+	return updater.Release{}, "", err
 }
 
 // UpdateInfo is returned by CheckUpdate. Bound to the frontend.
@@ -349,7 +379,7 @@ func (a *App) CheckUpdate() (UpdateInfo, error) {
 	if runtime.GOOS != "windows" {
 		return UpdateInfo{}, nil
 	}
-	rel, err := updater.CheckLatest()
+	rel, _, err := a.latestRelease()
 	if err != nil {
 		return UpdateInfo{}, err
 	}
@@ -369,7 +399,7 @@ func (a *App) DownloadAndInstall() error {
 	if runtime.GOOS != "windows" {
 		return fmt.Errorf("встроенное обновление поддерживается только на Windows")
 	}
-	rel, err := updater.CheckLatest()
+	rel, proxy, err := a.latestRelease()
 	if err != nil {
 		return fmt.Errorf("проверка обновления: %w", err)
 	}
@@ -388,9 +418,13 @@ func (a *App) DownloadAndInstall() error {
 		return fmt.Errorf("временный каталог: %w", err)
 	}
 	dst := filepath.Join(dir, fmt.Sprintf("kub-connect-%s-installer.exe", safeTag))
-	err = updater.Download(a.ctx, asset, dst, func(done, total int64) {
+	progress := func(done, total int64) {
 		wruntime.EventsEmit(a.ctx, "update-progress", map[string]int64{"done": done, "total": total})
-	})
+	}
+	err = updater.Download(a.ctx, asset, dst, proxy, progress)
+	if vpn := a.svc.VPNProxy(); err != nil && proxy == "" && vpn != "" {
+		err = updater.Download(a.ctx, asset, dst, vpn, progress) // GitHub's file host may be blocked separately
+	}
 	if err != nil {
 		return fmt.Errorf("скачивание: %w", err)
 	}
@@ -451,7 +485,7 @@ func realPing(cfg []byte, socksPort int) (time.Duration, error) {
 		return 0, err
 	}
 	defer inst.Stop()
-	return netping.ViaProxy(fmt.Sprintf("127.0.0.1:%d", socksPort), "https://www.gstatic.com/generate_204", 8*time.Second)
+	return netping.ViaProxy(fmt.Sprintf("socks5://127.0.0.1:%d", socksPort), "https://www.gstatic.com/generate_204", 8*time.Second)
 }
 
 func (a *App) RefreshSubscription(id string) error {
@@ -518,6 +552,7 @@ func (a *App) SetActiveServer(index int) error {
 	return svc.SetActiveServer(index)
 }
 func (a *App) UpdateProfile(p app.ProfileDTO) error {
+	<-a.startupReady // new geosite: entries are checked against the geo databases
 	svc, err := a.service()
 	if err != nil {
 		return err

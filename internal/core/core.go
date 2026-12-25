@@ -3,11 +3,13 @@ package core
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"sync/atomic"
 
 	"github.com/xtls/xray-core/app/observatory"
 	"github.com/xtls/xray-core/features/extension"
+	"github.com/xtls/xray-core/features/outbound"
 	"github.com/xtls/xray-core/features/stats"
 	"github.com/zki/vless-client/internal/xrayconf"
 
@@ -130,27 +132,44 @@ func (i *Instance) Probes() ([]xrayconf.Probe, error) {
 // Traffic sums the proxy outbounds' byte counters: "proxy", or "proxy-0",
 // "proxy-1", … for a balanced session. 0, 0 without the stats feature.
 func (i *Instance) Traffic() (up, down int64) {
+	up, down = i.outboundTraffic("proxy")
+	for n := range len(i.inner.GetFeature(outbound.ManagerType()).(outbound.Manager).ListHandlers(context.Background())) {
+		u, d := i.outboundTraffic(fmt.Sprintf("proxy-%d", n))
+		up, down = up+u, down+d
+	}
+	return up, down
+}
+
+// outboundTraffic returns one outbound's byte counters.
+func (i *Instance) outboundTraffic(tag string) (up, down int64) {
 	m, ok := i.inner.GetFeature(stats.ManagerType()).(stats.Manager)
 	if !ok || m == nil {
 		return 0, 0
 	}
-	read := func(tag string) bool {
-		u := m.GetCounter("outbound>>>" + tag + ">>>traffic>>>uplink")
-		d := m.GetCounter("outbound>>>" + tag + ">>>traffic>>>downlink")
-		if u == nil && d == nil {
-			return false
-		}
-		if u != nil {
-			up += u.Value()
-		}
-		if d != nil {
-			down += d.Value()
-		}
-		return true
+	if c := m.GetCounter("outbound>>>" + tag + ">>>traffic>>>uplink"); c != nil {
+		up = c.Value()
 	}
-	if !read("proxy") {
-		for n := 0; read(fmt.Sprintf("proxy-%d", n)); n++ {
-		}
+	if c := m.GetCounter("outbound>>>" + tag + ">>>traffic>>>downlink"); c != nil {
+		down = c.Value()
 	}
 	return up, down
+}
+
+// CheckDomains reports whether xray accepts the domain rules: an unknown
+// geosite category or a broken regexp would make every connect fail.
+func CheckDomains(rules []string) error {
+	cfg, err := json.Marshal(map[string]any{
+		"log":       map[string]any{"loglevel": "none"},
+		"outbounds": []any{map[string]any{"tag": "direct", "protocol": "freedom"}},
+		"routing": map[string]any{"rules": []any{
+			map[string]any{"type": "field", "outboundTag": "direct", "domain": rules}}},
+	})
+	if err != nil {
+		return err
+	}
+	i, err := StartProbe(cfg)
+	if err != nil {
+		return err
+	}
+	return i.Stop()
 }

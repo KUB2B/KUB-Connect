@@ -19,7 +19,7 @@ type HealthDTO struct {
 
 // startHealth checks the tunnel right away and every healthInterval until
 // stopHealth. Caller holds s.mu.
-func (s *Service) startHealth(probePort int) {
+func (s *Service) startHealth(proxyURL string) {
 	s.stopHealth()
 	if s.deps.HealthCheck == nil {
 		return
@@ -32,7 +32,7 @@ func (s *Service) startHealth(probePort int) {
 	go func() {
 		failures := 0
 		for {
-			d, err := s.deps.HealthCheck(probePort) // network I/O outside s.mu
+			d, err := s.deps.HealthCheck(proxyURL) // network I/O outside s.mu
 			s.mu.Lock()
 			if gen != s.session || ctx.Err() != nil {
 				s.mu.Unlock()

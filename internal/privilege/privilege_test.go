@@ -1,13 +1,14 @@
 package privilege
 
 import (
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"testing"
 )
 
 func TestRelaunchArgsReplacesInternalParent(t *testing.T) {
-	got := relaunchArgs([]string{"--user", relaunchParentArg + "12"}, 34)
+	got := relaunchArgs([]string{"--user", relaunchParentArg + "12"}, 34, "")
 	want := []string{"--user", relaunchParentArg + "34"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("relaunchArgs = %v, want %v", got, want)
@@ -42,7 +43,20 @@ func TestRelaunchElevatedUnsupportedOffWindows(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("windows has a real ShellExecute implementation")
 	}
-	if err := RelaunchElevated(); err == nil {
+	if err := RelaunchElevated(""); err == nil {
 		t.Fatal("want a non-nil error from the non-windows stub")
+	}
+}
+
+func TestStatePathSurvivesRelaunch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "Иван Петров", "state.json")
+	args := relaunchArgs([]string{statePathArg + "/old/state.json"}, 1, path)
+	if got := StatePath(args); got != path {
+		t.Errorf("StatePath = %q, want %q", got, path)
+	}
+	for _, bad := range []string{"state.json", filepath.Join(t.TempDir(), "other.txt")} {
+		if got := StatePath([]string{statePathArg + bad}); got != "" {
+			t.Errorf("StatePath accepted %q", got)
+		}
 	}
 }

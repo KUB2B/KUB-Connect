@@ -41,16 +41,17 @@ type Connector interface {
 // ConnConfig is what the service hands the factory to build a Connector. The
 // Device/TunIP/TunPrefix/RouteCIDRs fields are populated for TUN mode only.
 type ConnConfig struct {
-	XrayJSON   []byte
-	SocksHost  string
-	SocksPort  int
-	Mode       store.Mode
-	Device     string
-	TunIP      string
-	TunPrefix  int
-	RouteCIDRs []string
-	KillSwitch bool
-	LogLevel   string
+	XrayJSON      []byte
+	SocksHost     string
+	SocksPort     int
+	SocksPassword string // TUN mode: the inbound accepts only our tun2socks
+	Mode          store.Mode
+	Device        string
+	TunIP         string
+	TunPrefix     int
+	RouteCIDRs    []string
+	KillSwitch    bool
+	LogLevel      string
 	// Full-tunnel (TUN mode) fields, set only when Profile.Full is enabled.
 	FullTunnel bool     // route everything into the TUN (split-default + bypass)
 	ServerIPs  []string // server IPv4s to bypass via the physical gateway
@@ -113,7 +114,10 @@ type Deps struct {
 	RealPing func(xrayJSON []byte, socksPort int) (time.Duration, error)
 	// HealthCheck measures an HTTP round trip through the session's probe
 	// inbound (always routed to the VPN). Nil = no health checks.
-	HealthCheck func(probePort int) (time.Duration, error)
+	HealthCheck func(proxyURL string) (time.Duration, error)
+	// CheckDomains reports whether xray accepts these domain rules
+	// (core.CheckDomains). Nil = only the basic syntax is checked.
+	CheckDomains func(rules []string) error
 	// OS is the runtime GOOS, surfaced to the frontend via Caps.
 	OS string
 	// Version is the build version string, surfaced to the frontend via Caps.

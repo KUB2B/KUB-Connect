@@ -67,7 +67,7 @@ func TestFetch(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	res, err := Fetch(context.Background(), srv.URL+"/sub/token", "1.2.3")
+	res, err := Fetch(context.Background(), srv.URL+"/sub/token", "1.2.3", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestFetchPlainTitle(t *testing.T) {
 		w.Write([]byte(plain))
 	}))
 	defer srv.Close()
-	res, err := Fetch(context.Background(), srv.URL, "1")
+	res, err := Fetch(context.Background(), srv.URL, "1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,16 +111,16 @@ func TestFetchErrors(t *testing.T) {
 	defer srv.Close()
 	ctx := context.Background()
 
-	if _, err := Fetch(ctx, srv.URL+"/500", "1"); err == nil || !strings.Contains(err.Error(), "500") {
+	if _, err := Fetch(ctx, srv.URL+"/500", "1", ""); err == nil || !strings.Contains(err.Error(), "500") {
 		t.Fatalf("500: err = %v", err)
 	}
-	if _, err := Fetch(ctx, srv.URL+"/empty", "1"); err == nil || !strings.Contains(err.Error(), "нет поддерживаемых серверов") {
+	if _, err := Fetch(ctx, srv.URL+"/empty", "1", ""); err == nil || !strings.Contains(err.Error(), "нет поддерживаемых серверов") {
 		t.Fatalf("empty: err = %v", err)
 	}
-	if _, err := Fetch(ctx, "ftp://example.com/sub", "1"); err == nil {
+	if _, err := Fetch(ctx, "ftp://example.com/sub", "1", ""); err == nil {
 		t.Fatal("ftp: want error")
 	}
-	if _, err := Fetch(ctx, srv.URL+"/huge", "1"); err == nil {
+	if _, err := Fetch(ctx, srv.URL+"/huge", "1", ""); err == nil {
 		t.Fatal("huge: want error")
 	}
 }
@@ -138,7 +138,7 @@ func TestFetchRefusesHTTPSDowngrade(t *testing.T) {
 	client.Transport = tlsSrv.Client().Transport // trust the test cert
 	defer func() { client.Transport = prev }()
 
-	if _, err := Fetch(context.Background(), tlsSrv.URL+"/sub/token", "1"); err == nil {
+	if _, err := Fetch(context.Background(), tlsSrv.URL+"/sub/token", "1", ""); err == nil {
 		t.Fatal("https→http redirect must be refused (token would leak in clear text)")
 	}
 }
@@ -161,7 +161,7 @@ func TestFetchProviderHeaders(t *testing.T) {
 		w.Write([]byte(plain))
 	}))
 	defer srv.Close()
-	res, err := Fetch(context.Background(), srv.URL, "1")
+	res, err := Fetch(context.Background(), srv.URL, "1", "")
 	if err != nil {
 		t.Fatal(err)
 	}

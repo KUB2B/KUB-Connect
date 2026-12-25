@@ -30,7 +30,12 @@ func ClearStale() (bool, error) {
 		return false, err
 	}
 	if !s.enabledExists || s.enabled == 0 {
-		return false, nil
+		// The installer resets ProxyEnable itself; the PAC script may remain.
+		restored, err := moveValue(k, pacSavedValue, pacValue)
+		if err != nil || !restored {
+			return false, err
+		}
+		return true, refreshWinINet()
 	}
 	addr, ok := localSocksAddr(s.server)
 	if !ok {
@@ -43,6 +48,9 @@ func ClearStale() (bool, error) {
 	// ponytail: only disables the proxy; the user's pre-connect proxy is not
 	// persisted, so a custom proxy they had before is not restored.
 	if err := k.SetDWordValue("ProxyEnable", 0); err != nil {
+		return false, err
+	}
+	if _, err := moveValue(k, pacSavedValue, pacValue); err != nil {
 		return false, err
 	}
 	return true, refreshWinINet()

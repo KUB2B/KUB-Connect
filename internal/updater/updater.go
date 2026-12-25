@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -64,9 +65,25 @@ func PickInstaller(rel Release, legacy bool) (Asset, bool) {
 	return Asset{}, false
 }
 
+// httpClient builds a client that goes through proxyURL ("" = system default).
+func httpClient(proxyURL string, timeout time.Duration) (*http.Client, error) {
+	c := &http.Client{Timeout: timeout}
+	if proxyURL != "" {
+		p, err := url.Parse(proxyURL)
+		if err != nil {
+			return nil, err
+		}
+		c.Transport = &http.Transport{Proxy: http.ProxyURL(p), DisableKeepAlives: true}
+	}
+	return c, nil
+}
+
 // CheckLatest fetches the latest GitHub release. Returns empty Release on error.
-func CheckLatest() (Release, error) {
-	client := &http.Client{Timeout: 5 * time.Second}
+func CheckLatest(proxyURL string) (Release, error) {
+	client, err := httpClient(proxyURL, 5*time.Second)
+	if err != nil {
+		return Release{}, err
+	}
 	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
 	if err != nil {
 		return Release{}, err
@@ -124,7 +141,7 @@ func (w *progressWriter) Write(p []byte) (int, error) {
 // falling back to a.Size when the server omits it. The file is kept only when
 // its SHA-256 matches a.Digest; on any error, a size mismatch, or a missing or
 // wrong digest the partial file is removed.
-func Download(ctx context.Context, a Asset, dst string, progress func(done, total int64)) error {
+func Download(ctx context.Context, a Asset, dst, proxyURL string, progress func(done, total int64)) error {
 	want, ok := strings.CutPrefix(a.Digest, "sha256:")
 	if !ok || want == "" {
 		return fmt.Errorf("download %s: release has no sha256 digest", a.Name)
@@ -134,7 +151,10 @@ func Download(ctx context.Context, a Asset, dst string, progress func(done, tota
 		return err
 	}
 	// Bounded so a stalled connection cannot hang the update forever.
-	client := &http.Client{Timeout: 15 * time.Minute}
+	client, err := httpClient(proxyURL, 15*time.Minute)
+	if err != nil {
+		return err
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err

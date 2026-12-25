@@ -572,3 +572,19 @@ func TestDisconnectStopsNetworkWatch(t *testing.T) {
 		t.Errorf("conn = %s after a user disconnect, want disconnected (watcher must not reconnect)", got)
 	}
 }
+
+// Only TUN mode can protect the SOCKS inbound: a system proxy has no password.
+func TestSocksPasswordOnlyInTUN(t *testing.T) {
+	for mode, protected := range map[store.Mode]bool{store.ModeTUN: true, store.ModeProxy: false} {
+		svc, _, _, captured := testDeps(t)
+		mustAdd(t, svc, sampleLink)
+		svc.state.Settings.Mode = mode
+		if err := svc.Connect(); err != nil {
+			t.Fatal(err)
+		}
+		inConfig := captured.SocksPassword != "" && strings.Contains(string(captured.XrayJSON), captured.SocksPassword)
+		if inConfig != protected {
+			t.Errorf("%s: password in config = %v, want %v", mode, inConfig, protected)
+		}
+	}
+}

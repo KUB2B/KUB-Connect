@@ -6,6 +6,7 @@ package tunnel
 import (
 	"errors"
 	"fmt"
+	"net/url"
 
 	"github.com/zki/vless-client/internal/firewall"
 	"github.com/zki/vless-client/internal/netcfg"
@@ -46,18 +47,19 @@ type Deps struct {
 
 // Config describes one tunnel session.
 type Config struct {
-	XrayJSON   []byte
-	SocksHost  string
-	SocksPort  int
-	Mode       store.Mode
-	Device     string
-	TunIP      string
-	TunPrefix  int
-	RouteCIDRs []string
-	KillSwitch bool
-	Full       bool
-	ServerIPs  []string
-	BlockIPv6  bool
+	XrayJSON      []byte
+	SocksHost     string
+	SocksPort     int
+	SocksPassword string // "" = the inbound needs none
+	Mode          store.Mode
+	Device        string
+	TunIP         string
+	TunPrefix     int
+	RouteCIDRs    []string
+	KillSwitch    bool
+	Full          bool
+	ServerIPs     []string
+	BlockIPv6     bool
 }
 
 // Tunnel is a configured, possibly-running capture session.
@@ -77,7 +79,11 @@ func New(cfg Config, deps Deps) *Tunnel {
 }
 
 func (t *Tunnel) socksURL() string {
-	return fmt.Sprintf("socks5://%s:%d", t.cfg.SocksHost, t.cfg.SocksPort)
+	u := url.URL{Scheme: "socks5", Host: fmt.Sprintf("%s:%d", t.cfg.SocksHost, t.cfg.SocksPort)}
+	if t.cfg.SocksPassword != "" {
+		u.User = url.UserPassword(xrayconf.SocksUser, t.cfg.SocksPassword)
+	}
+	return u.String()
 }
 
 func (t *Tunnel) netcfgConfig() netcfg.Config {

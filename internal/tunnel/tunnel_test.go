@@ -250,3 +250,11 @@ func TestStartTUNFullSkipsKillSwitch(t *testing.T) {
 		t.Error("router should receive FullTunnel=true config")
 	}
 }
+
+func TestSocksURLPassword(t *testing.T) {
+	cfg := baseConfig(store.ModeTUN)
+	cfg.SocksHost, cfg.SocksPort, cfg.SocksPassword = "127.0.0.1", 1080, "PW"
+	if got := New(cfg, Deps{}).socksURL(); got != "socks5://kub:PW@127.0.0.1:1080" {
+		t.Errorf("socksURL = %q", got)
+	}
+}

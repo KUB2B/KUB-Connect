@@ -87,6 +87,12 @@ ShowInstDetails show # This will always show the installation details.
     StrCpy $2 $1 16
     ${If} $2 == "socks=127.0.0.1:"
         WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Internet Settings" "ProxyEnable" 0
+        ; Give back the PAC script the app set aside (sysproxy_windows.go).
+        ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Internet Settings" "KUBConnectSavedAutoConfigURL"
+        ${If} $1 != ""
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Internet Settings" "AutoConfigURL" $1
+            DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Internet Settings" "KUBConnectSavedAutoConfigURL"
+        ${EndIf}
         System::Call 'wininet::InternetSetOptionW(p 0, i 39, p 0, i 0)'
         System::Call 'wininet::InternetSetOptionW(p 0, i 37, p 0, i 0)'
     ${EndIf}

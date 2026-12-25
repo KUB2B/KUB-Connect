@@ -21,6 +21,10 @@ func TailFile(ctx context.Context, path string, bus *Bus, interval time.Duration
 		default:
 		}
 		offset = readFrom(path, offset, bus)
+		// xray appends (O_APPEND), so it carries on from the start of the file.
+		if offset > maxLogSize && os.Truncate(path, 0) == nil {
+			offset = 0
+		}
 		select {
 		case <-ctx.Done():
 			return

@@ -24,10 +24,16 @@
 - `internal/core/sticky.go` — допуск: `leastPing` без гистерезиса прыгает
   между серверами с близким пингом, и каждый новый UDP-поток (SIP, RTP)
   уходит через другой сокет сервера — регистрация SIP (Mango Office)
-  ломается. `stickyLoop` раз в 10 с читает observatory и закрепляет сервер
+  ломается. `stickyLoop` раз в 15 с читает observatory и закрепляет сервер
   через `routing.BalancerOverrider.SetOverrideTarget`; меняет его, только если
   закреплённый умер или другой быстрее больше чем на 100 мс **и** 30%
   (`pickSticky`). Смена пишется в лог: `balancer: "proxy-0" -> "proxy-1"`.
+  Observatory замечает падение только на следующем круге (2 мин), поэтому
+  `stickyLoop` сам проверяет закреплённый сервер: нет принятых байт с прошлого
+  тика → запрос `ProbeURL` через него. Две неудачи подряд → `failover` на
+  самый быстрый из живых, который ответил на такой же запрос. Не ответил
+  никто → остаёмся (скорее всего, нет сети у компьютера). Упавший исключён на
+  `downFor`, пока observatory не обновит данные.
 - `internal/core/core.go` `Instance.Probes()`, `internal/tunnel` `Probes()`,
   `internal/app/autostatus.go` `AutoStatus()` — живой статус для UI.
 - `frontend/src/main.ts` — опция «Авто — <имя> (лучший из N)» (`auto:<subId>`)

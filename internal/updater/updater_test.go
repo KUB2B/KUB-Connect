@@ -105,7 +105,7 @@ func TestDownload(t *testing.T) {
 
 	var lastDone, lastTotal int64
 	var calls int
-	err := Download(context.Background(), a, dst, func(done, total int64) {
+	err := Download(context.Background(), a, dst, "", func(done, total int64) {
 		if done < lastDone {
 			t.Errorf("progress done decreased: %d after %d", done, lastDone)
 		}
@@ -137,7 +137,7 @@ func TestDownloadSizeMismatchRemovesFile(t *testing.T) {
 	dst := filepath.Join(t.TempDir(), "out.exe")
 	a := Asset{Name: "x-installer.exe", URL: srv.URL, Size: int64(len(body)) + 1, Digest: digestOf(body)} // wrong size
 
-	if err := Download(context.Background(), a, dst, nil); err == nil {
+	if err := Download(context.Background(), a, dst, "", nil); err == nil {
 		t.Fatal("Download: expected size-mismatch error, got nil")
 	}
 	if _, err := os.Stat(dst); !os.IsNotExist(err) {
@@ -165,7 +165,7 @@ func TestDownloadRejectsBadOrMissingDigest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dst := filepath.Join(t.TempDir(), "out.exe")
 			a := Asset{Name: "x-installer.exe", URL: srv.URL, Size: int64(len(body)), Digest: digest}
-			if err := Download(context.Background(), a, dst, nil); err == nil {
+			if err := Download(context.Background(), a, dst, "", nil); err == nil {
 				t.Fatal("Download: expected a digest error, got nil")
 			}
 			if _, err := os.Stat(dst); !os.IsNotExist(err) {
