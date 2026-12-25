@@ -260,3 +260,58 @@ func TestRemoveManualServerWhileAutoConnected(t *testing.T) {
 		t.Fatalf("RemoveServer: %v", err)
 	}
 }
+
+// 3x-ui picks a random sid/sni per request and panels put the remaining
+// traffic into the name: none of that may drop a live session.
+func TestRefreshAutoCosmeticChangeNoReconnect(t *testing.T) {
+	link := func(host, pbk, sni, sid, spx, name string) string {
+		return "vless://b831381d-6324-4d53-ad4f-8cda48b30811@" + host + ":443?security=reality&pbk=" + pbk +
+			"&sni=" + sni + "&sid=" + sid + "&spx=" + spx + "#" + name
+	}
+	svc, _, _ := proxyService(t)
+	sub := newFakeSub(t, link("a.example.com", "k", "s1", "aa", "x", "A-10GB"), linkB)
+	mustAdd(t, svc, sub.url())
+	starts := countFactory(svc)
+	if err := svc.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	sub.set(200, link("a.example.com", "k", "s2", "bb", "y", "A-9GB"), linkB)
+	if err := svc.RefreshSubscription(onlySubID(t, svc)); err != nil {
+		t.Fatal(err)
+	}
+	if starts.Load() != 1 {
+		t.Fatalf("cosmetic change: sessions = %d, want 1", starts.Load())
+	}
+	sub.set(200, link("a.example.com", "k2", "s2", "bb", "y", "A-9GB"), linkB)
+	if err := svc.RefreshSubscription(onlySubID(t, svc)); err != nil {
+		t.Fatal(err)
+	}
+	if starts.Load() != 2 {
+		t.Fatalf("new public key: sessions = %d, want 2", starts.Load())
+	}
+}
+
+type pinnedConnector struct{ probingConnector }
+
+func (*pinnedConnector) Pinned() string { return "proxy-0" }
+
+// xray reports 99999999 ms for a dead server; it must not reach the UI.
+func TestAutoStatusDeadPinnedHasNoDelay(t *testing.T) {
+	svc, _, _ := proxyService(t)
+	mustAdd(t, svc, newFakeSub(t, linkA, linkB).url())
+	pc := &pinnedConnector{}
+	pc.probes = []xrayconf.Probe{{Tag: "proxy-0", DelayMs: 99999999}, {Tag: "proxy-1", DelayMs: 99999999}}
+	svc.deps.Factory = func(ConnConfig) (Connector, error) { return pc, nil }
+	if err := svc.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	st := svc.AutoStatus()
+	if st.Current != st.Servers[0].Index {
+		t.Errorf("Current = %d, want the pinned server", st.Current)
+	}
+	for _, s := range st.Servers {
+		if s.DelayMs != 0 || s.Alive {
+			t.Errorf("dead server: %+v", s)
+		}
+	}
+}

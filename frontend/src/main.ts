@@ -701,7 +701,7 @@ function renderAutoStatus() {
   // Without balancer data, a health verdict (render() wrote it) says more.
   if (current.health?.state !== "fail" && (srv || current.health?.state !== "ok")) {
     $("status-description").textContent = srv && cur
-      ? `Авто · сейчас через ${srv.name || srv.host} · ${cur.delayMs} мс`
+      ? `Авто · сейчас через ${srv.name || srv.host} · ${cur.alive ? `${cur.delayMs} мс` : "не отвечает"}`
       : "Авто · проверяем серверы…";
   }
   document.querySelectorAll<HTMLElement>(".auto-dot").forEach((dot) => {

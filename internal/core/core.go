@@ -20,8 +20,10 @@ import (
 
 // Instance is a running xray-core instance.
 type Instance struct {
-	inner *xcore.Instance
-	probe bool
+	inner  *xcore.Instance
+	probe  bool
+	pinned atomic.Pointer[string]
+	done   chan struct{} // stops stickyLoop; nil without a balancer
 }
 
 // primary is the session instance. xray's log handler is process-global and
@@ -36,6 +38,12 @@ func Start(jsonConfig []byte) (*Instance, error) {
 		return nil, err
 	}
 	primary.Store(i.inner)
+	if _, ok := i.inner.GetFeature(extension.ObservatoryType()).(extension.Observatory); ok {
+		empty := ""
+		i.pinned.Store(&empty)
+		i.done = make(chan struct{})
+		go i.stickyLoop(i.done)
+	}
 	return i, nil
 }
 
@@ -73,6 +81,7 @@ func start(jsonConfig []byte) (*Instance, error) {
 		return nil, fmt.Errorf("new instance: %w", err)
 	}
 	if err := inst.Start(); err != nil {
+		_ = inst.Close() // a partial start keeps the ports it already bound
 		return nil, fmt.Errorf("start instance: %w", err)
 	}
 	return &Instance{inner: inst}, nil
@@ -82,6 +91,10 @@ func start(jsonConfig []byte) (*Instance, error) {
 func (i *Instance) Stop() error {
 	if i == nil || i.inner == nil {
 		return nil
+	}
+	if i.done != nil {
+		close(i.done)
+		i.done = nil
 	}
 	err := i.inner.Close()
 	if i.probe {

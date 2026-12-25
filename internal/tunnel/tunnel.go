@@ -206,6 +206,14 @@ func (t *Tunnel) Probes() ([]xrayconf.Probe, error) {
 	return nil, nil
 }
 
+// Pinned reports the balanced outbound carrying traffic ("" if unknown).
+func (t *Tunnel) Pinned() string {
+	if p, ok := t.inst.(interface{ Pinned() string }); ok {
+		return p.Pinned()
+	}
+	return ""
+}
+
 // Traffic reports the session's VPN bytes when the core supports it.
 func (t *Tunnel) Traffic() (up, down int64) {
 	if c, ok := t.inst.(interface{ Traffic() (int64, int64) }); ok {

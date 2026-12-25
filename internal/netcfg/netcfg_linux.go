@@ -42,7 +42,7 @@ func (linuxRouter) Up(c Config) error {
 		if err != nil {
 			return err
 		}
-		if err := runAll(linuxFullUpCommands(c, gw, dev)); err != nil {
+		if err := runUp(linuxFullUpCommands(c, gw, dev), hostHasIPv6(c.Device)); err != nil {
 			_ = runAllBestEffort(linuxFullDownCommands(c))
 			return err
 		}

@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -177,4 +178,31 @@ func TestTrafficNoStats(t *testing.T) {
 	if up, down := inst.Traffic(); up != 0 || down != 0 {
 		t.Fatalf("traffic = %d/%d", up, down)
 	}
+}
+
+// xray does not undo a partial start: a failed one must not keep the ports it
+// managed to bind.
+func TestFailedStartReleasesPorts(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	const socks = 38124
+	cfg, err := xrayconf.Build(&vless.ServerConfig{
+		Host: "127.0.0.1", Port: 1, UUID: "b831381d-6324-4d53-ad4f-8cda48b30811",
+		Security: vless.SecurityNone, Network: vless.NetworkTCP,
+	}, routing.Profile{}, xrayconf.Options{SocksPort: socks, ProbePort: busy.Addr().(*net.TCPAddr).Port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inst, err := Start(cfg); err == nil {
+		inst.Stop()
+		t.Fatal("Start must fail on a busy port")
+	}
+	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", socks))
+	if err != nil {
+		t.Fatalf("socks port still held: %v", err)
+	}
+	l.Close()
 }

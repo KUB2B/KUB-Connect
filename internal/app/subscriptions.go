@@ -234,7 +234,7 @@ func (s *Service) applyLocked(sub *store.Subscription, res *subscription.Result,
 		s.state.ActiveAuto = sub.ID
 		s.state.ActiveServer = indexOf(servers, res.Servers[0])
 	}
-	autoChanged := s.state.ActiveAuto == sub.ID && !sameConfigs(oldSubServers, res.Servers)
+	autoChanged := s.state.ActiveAuto == sub.ID && !sameSessions(oldSubServers, res.Servers)
 	if s.state.ActiveAuto == sub.ID && len(res.Servers) < 2 {
 		s.state.ActiveAuto = "" // nothing left to balance
 		s.state.ActiveServer = indexOf(servers, res.Servers[0])
@@ -254,16 +254,32 @@ func (s *Service) applyLocked(sub *store.Subscription, res *subscription.Result,
 	return nil
 }
 
-func sameConfigs(a, b []*vless.ServerConfig) bool {
+// sameSessions reports whether a live balanced session on a still fits b. The
+// order matters: AutoStatus maps outbound proxy-<i> to the i-th server.
+func sameSessions(a, b []*vless.ServerConfig) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
-		if !sameConfig(a[i], b[i]) {
+		if !sameConfig(sessionKey(a[i]), sessionKey(b[i])) {
 			return false
 		}
 	}
 	return true
+}
+
+// sessionKey drops what a refresh changes without making the running outbound
+// stale: panels put the remaining traffic into the name, and 3x-ui picks a
+// random sid/sni out of the server's list on every request.
+// ponytail: a sid or sni really revoked on the server is not noticed until the
+// next connect; restart on a failed health check if that ever happens.
+func sessionKey(sv *vless.ServerConfig) *vless.ServerConfig {
+	k := *sv
+	k.Name = ""
+	if k.Security == vless.SecurityReality {
+		k.SNI, k.ShortID, k.SpiderX = "", "", ""
+	}
+	return &k
 }
 
 func (s *Service) findSub(id string) *store.Subscription {

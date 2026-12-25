@@ -27,8 +27,7 @@ type AutoServerDTO struct {
 }
 
 // AutoStatus maps the observatory's outbound tags proxy-<i> back to servers.
-// ponytail: "current" = lowest delay among alive servers, the same rule as
-// leastPing; ask xray's router API for its actual pick if they ever disagree.
+// "current" is the server core pinned; before the first pin, the fastest alive.
 func (s *Service) AutoStatus() AutoStatusDTO {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -41,6 +40,10 @@ func (s *Service) AutoStatus() AutoStatusDTO {
 		return st
 	}
 	st.Active = true
+	pinned := ""
+	if p, ok := s.connector.(interface{ Pinned() string }); ok {
+		pinned = p.Pinned()
+	}
 	byTag := map[string]xrayconf.Probe{}
 	if p, ok := s.connector.(Prober); ok {
 		if probes, err := p.Probes(); err == nil {
@@ -49,14 +52,24 @@ func (s *Service) AutoStatus() AutoStatusDTO {
 			}
 		}
 	}
-	best := int64(-1)
+	best, pinnedIdx := int64(-1), -1
 	for i, sv := range servers {
-		pr, checked := byTag[fmt.Sprintf("proxy-%d", i)]
-		dto := AutoServerDTO{Index: indexOf(s.state.Servers, sv), Alive: pr.Alive, DelayMs: pr.DelayMs, Checked: checked}
+		tag := fmt.Sprintf("proxy-%d", i)
+		pr, checked := byTag[tag]
+		dto := AutoServerDTO{Index: indexOf(s.state.Servers, sv), Alive: pr.Alive, Checked: checked}
+		if pr.Alive { // for a dead server xray reports a 99999999 ms placeholder
+			dto.DelayMs = pr.DelayMs
+		}
 		if pr.Alive && (best < 0 || pr.DelayMs < best) {
 			best, st.Current = pr.DelayMs, dto.Index
 		}
+		if tag == pinned {
+			pinnedIdx = dto.Index
+		}
 		st.Servers = append(st.Servers, dto)
+	}
+	if pinnedIdx >= 0 {
+		st.Current = pinnedIdx
 	}
 	return st
 }

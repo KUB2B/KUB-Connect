@@ -1,6 +1,9 @@
 package routing
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestRulesWhitelistDefault(t *testing.T) {
 	p := Profile{
@@ -27,7 +30,7 @@ func TestRulesWhitelistDefault(t *testing.T) {
 	if !hasProxyDomain(rules, "geosite:telegram") {
 		t.Error("expected geosite:telegram -> proxy")
 	}
-	if !hasProxyDomain(rules, "openai.com") {
+	if !hasProxyDomain(rules, "domain:openai.com") {
 		t.Error("expected openai.com -> proxy")
 	}
 }
@@ -142,7 +145,7 @@ func TestRulesPresetsAndDirectExceptions(t *testing.T) {
 		}
 	}
 	// Direct exceptions come first so they beat any proxy match.
-	if rules[0].Outbound != OutboundDirect || !contains(rules[0].Domains, "sberbank.ru") {
+	if rules[0].Outbound != OutboundDirect || !contains(rules[0].Domains, "domain:sberbank.ru") {
 		t.Errorf("rule[0] = %+v, want direct sberbank.ru", rules[0])
 	}
 	if rules[1].Outbound != OutboundDirect || !contains(rules[1].IPs, "77.88.8.8") {
@@ -163,7 +166,7 @@ func TestRulesPresetIPs(t *testing.T) {
 func TestFullRulesDirectExceptionsFirst(t *testing.T) {
 	p := Profile{Full: true, CustomDirectDomains: []string{"gosuslugi.ru"}}
 	rules := p.Rules()
-	if rules[0].Outbound != OutboundDirect || !contains(rules[0].Domains, "gosuslugi.ru") {
+	if rules[0].Outbound != OutboundDirect || !contains(rules[0].Domains, "domain:gosuslugi.ru") {
 		t.Errorf("rule[0] = %+v, want direct gosuslugi.ru", rules[0])
 	}
 	last := rules[len(rules)-1]
@@ -182,5 +185,23 @@ func TestPresetByKey_Anthropic(t *testing.T) {
 	}
 	if len(p.Domains) != 1 || p.Domains[0] != "geosite:anthropic" {
 		t.Errorf("Domains = %v, want [\"geosite:anthropic\"]", p.Domains)
+	}
+}
+
+// A bare domain is a plain substring match in xray ("x.com" would also catch
+// netflix.com), so it must be emitted as a domain: rule.
+func TestCustomDomainsMatchWholeDomain(t *testing.T) {
+	in := []string{"x.com", "geosite:google", "full:a.com", "regexp:.*b$", "keyword:c", "domain:d.com", "intranet"}
+	want := []string{"domain:x.com", "geosite:google", "full:a.com", "regexp:.*b$", "keyword:c", "domain:d.com", "intranet"}
+	for _, full := range []bool{false, true} {
+		p := Profile{Full: full, CustomDirectDomains: in}
+		if got := p.Rules()[0].Domains; !slices.Equal(got, want) {
+			t.Errorf("full=%v direct = %v, want %v", full, got, want)
+		}
+	}
+	for _, r := range (Profile{CustomProxyDomains: in}).Rules() {
+		if r.Outbound == OutboundProxy && !slices.Equal(r.Domains, want) {
+			t.Errorf("proxy = %v, want %v", r.Domains, want)
+		}
 	}
 }

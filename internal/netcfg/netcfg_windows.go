@@ -52,7 +52,7 @@ func (r *windowsRouter) Up(c Config) error {
 		// an earlier session (crash, network change) so the add below does not
 		// fail with "object already exists". Normally there is none.
 		_ = runAllBestEffort(winBypassDeleteCommands(c, dev))
-		if err := runAll(winFullUpCommands(c, gw, dev)); err != nil {
+		if err := runUp(winFullUpCommands(c, gw, dev), hostHasIPv6(c.Device)); err != nil {
 			_ = runAllBestEffort(winFullDownCommands(c, dev))
 			return err
 		}

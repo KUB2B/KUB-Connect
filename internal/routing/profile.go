@@ -1,5 +1,7 @@
 package routing
 
+import "strings"
+
 // Outbound tag names. Must match the tags emitted by the xrayconf builder.
 const (
 	OutboundProxy  = "proxy"
@@ -117,12 +119,27 @@ func (p Profile) presetMatches() (domains, ips []string) {
 	return domains, ips
 }
 
+// domainRules turns user entries into xray domain rules. xray treats an entry
+// without a prefix as a substring ("x.com" also matches netflix.com), so a bare
+// domain becomes "domain:<entry>" (itself and its subdomains). Prefixed entries
+// and dotless words, which only make sense as a substring, pass through.
+func domainRules(entries []string) []string {
+	out := make([]string, len(entries))
+	for i, e := range entries {
+		if strings.Contains(e, ".") && !strings.Contains(e, ":") {
+			e = "domain:" + e
+		}
+		out[i] = e
+	}
+	return out
+}
+
 // directExceptions returns the user's bypass rules, emitted first so they win
 // over every proxy match.
 func (p Profile) directExceptions() []Rule {
 	var rules []Rule
 	if len(p.CustomDirectDomains) > 0 {
-		rules = append(rules, Rule{Outbound: OutboundDirect, Domains: p.CustomDirectDomains})
+		rules = append(rules, Rule{Outbound: OutboundDirect, Domains: domainRules(p.CustomDirectDomains)})
 	}
 	if len(p.CustomDirectIPs) > 0 {
 		rules = append(rules, Rule{Outbound: OutboundDirect, IPs: p.CustomDirectIPs})
@@ -166,7 +183,7 @@ func (p Profile) Rules() []Rule {
 		rules = append(rules, Rule{Outbound: OutboundProxy, IPs: ips})
 	}
 	if len(p.CustomProxyDomains) > 0 {
-		rules = append(rules, Rule{Outbound: OutboundProxy, Domains: p.CustomProxyDomains})
+		rules = append(rules, Rule{Outbound: OutboundProxy, Domains: domainRules(p.CustomProxyDomains)})
 	}
 	if len(p.CustomProxyIPs) > 0 {
 		rules = append(rules, Rule{Outbound: OutboundProxy, IPs: p.CustomProxyIPs})
