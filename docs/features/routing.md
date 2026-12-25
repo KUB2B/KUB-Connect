@@ -50,3 +50,9 @@ direct (whitelist) / proxy (full-tunnel).
 См. также [tun-mode.md](tun-mode.md) — в TUN-режиме direct-трафик
 привязывается к физическому интерфейсу (`sockopt.interface`), чтобы
 доменные правила работали и при selective host-route.
+
+## Свои домены
+
+`domainRules` превращает запись без префикса в `domain:<запись>`: xray
+считает её подстрокой, и `x.com` ловил бы `netflix.com`. Записи с префиксом
+(`geosite:`, `full:`, `regexp:`, `keyword:`) и слова без точки не меняются.
