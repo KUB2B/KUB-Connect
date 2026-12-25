@@ -188,7 +188,8 @@ function routingHint(full: boolean): string {
 
 function setListArea(id: string, ...lists: (string[] | null | undefined)[]) {
   const el = $<HTMLTextAreaElement>(id);
-  if (document.activeElement === el) return;
+  // A rejected edit stays on screen until it is corrected.
+  if (document.activeElement === el || el.dataset.rejected) return;
   el.value = lists.flatMap((list) => list ?? []).join("\n");
 }
 
@@ -952,6 +953,11 @@ function commitSettings(next: Settings): Promise<boolean> {
   });
 }
 
+// The error stays while a rejected list is still on screen unsaved.
+function clearRoutingError() {
+  if (!document.querySelector("textarea[data-rejected]")) setError($("routing-error"), "");
+}
+
 function commitProfile(next: Profile): Promise<boolean> {
   if (!current) return Promise.resolve(false);
   const revision = ++profileRevision;
@@ -967,7 +973,7 @@ function commitProfile(next: Profile): Promise<boolean> {
       await UpdateProfile(next);
       if (backendState) backendState.profile = cloneProfile(next);
       result = true;
-      setError($("routing-error"), "");
+      clearRoutingError();
     } catch (error) {
       setError($("routing-error"), errorText(error), 0);
     }
@@ -1126,7 +1132,14 @@ function hideModal(id: string, restoreFocus = true) {
 function openElevation(forConnect: boolean) {
   elevateForConnect = forConnect;
   $<HTMLButtonElement>("elevate-cancel").textContent = forConnect ? "Отмена" : "Остаться в Proxy";
-  openModal("elevate-modal", "elevate-restart");
+  // Only Windows can raise its own rights; elsewhere the user restarts the app.
+  const canRestart = current?.caps.os === "windows";
+  $("elevate-restart").classList.toggle("hidden", !canRestart);
+  if (!canRestart) {
+    $("elevate-modal-title").textContent = "Нужны права root";
+    $("elevate-modal-text").textContent = "TUN перехватывает трафик на уровне системы. Закройте приложение и запустите его через sudo или выберите режим Proxy.";
+  }
+  openModal("elevate-modal", canRestart ? "elevate-restart" : "elevate-cancel");
 }
 
 async function closeElevation(revert: boolean) {
@@ -1337,12 +1350,19 @@ function wire() {
   });
 
   const wireList = (id: string, apply: (profile: Profile, domains: string[], ips: string[]) => void) => {
-    $<HTMLTextAreaElement>(id).addEventListener("change", (event) => {
+    const area = $<HTMLTextAreaElement>(id);
+    area.addEventListener("change", async () => {
       if (!current) return;
-      const lines = (event.currentTarget as HTMLTextAreaElement).value.split("\n").map((line) => line.trim()).filter(Boolean);
+      const text = area.value;
+      const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
       const next = cloneProfile(current.profile);
       apply(next, lines.filter((line) => !looksLikeIP(line)), lines.filter(looksLikeIP));
-      void commitProfile(next);
+      area.dataset.rejected = "1"; // hold the text until the backend accepts it
+      const saved = await commitProfile(next);
+      if (!saved || area.value !== text) return;
+      delete area.dataset.rejected;
+      clearRoutingError();
+      if (current) render(current);
     });
   };
   wireList("proxy-list", (profile, domains, ips) => {
@@ -1447,7 +1467,8 @@ function wire() {
     void withBusy(restart, async () => {
       cancel.disabled = true;
       try {
-        await RelaunchElevated(elevateForConnect);
+        // A live session (Proxy → TUN) must come back after the restart.
+        await RelaunchElevated(elevateForConnect || current?.conn === "connected");
         restart.textContent = "Перезапуск…";
         restart.dataset.keepDisabled = "true";
       } catch (error) {
@@ -1492,6 +1513,9 @@ function wire() {
     applyBackendState(normalizeState(state));
   });
   EventsOn("log", receiveLog);
+  // The tray's "Подключить" needs the user: show the prompt or the reason.
+  EventsOn("elevation-needed", () => openElevation(true));
+  EventsOn("connect-failed", (message: string) => showGlobalError(message));
   EventsOn("update-progress", (progress: { done: number; total: number }) => {
     const percent = progress.total > 0 ? Math.max(0, Math.min(100, Math.round(progress.done / progress.total * 100))) : 0;
     $("update-percent").textContent = `${percent}%`;
@@ -1501,13 +1525,18 @@ function wire() {
   });
 }
 
+let dismissedUpdate = "";
 async function checkUpdate() {
+  let nextCheckMs = 24 * 60 * 60 * 1000;
   try {
     const info = await CheckUpdate();
-    if (!info.available) return;
+    if (!info.available || info.version === dismissedUpdate) return;
     $("update-version").textContent = info.version;
     $<HTMLButtonElement>("update-link").onclick = () => BrowserOpenURL(info.url);
-    $<HTMLButtonElement>("update-dismiss").onclick = () => $("update-banner").classList.add("hidden");
+    $<HTMLButtonElement>("update-dismiss").onclick = () => {
+      dismissedUpdate = info.version;
+      $("update-banner").classList.add("hidden");
+    };
     $<HTMLButtonElement>("update-btn").onclick = () => {
       const button = $<HTMLButtonElement>("update-btn");
       void withBusy(button, async () => {
@@ -1525,6 +1554,9 @@ async function checkUpdate() {
     $("update-banner").classList.remove("hidden");
   } catch {
     // Update checks are deliberately silent: connectivity should not affect VPN UX.
+    nextCheckMs = 15 * 60 * 1000;
+  } finally {
+    window.setTimeout(() => void checkUpdate(), nextCheckMs);
   }
 }
 

@@ -69,3 +69,12 @@ TUN/`Disconnect`) и выхода из `RunMainLoop`.
 `WaitForRelaunchParent()` **до** `wails.Run`. Поэтому проверка single-instance
 начинается только после завершения старого владельца mutex. Внутренний аргумент
 после ожидания удаляется из `os.Args` и не передаётся дальше.
+
+## Трей, Proxy → TUN и Linux
+
+- «Подключить» в трее (`App.trayConnect`): если нужны права, показывает окно и
+  шлёт `elevation-needed`, при ошибке — `connect-failed`.
+- Переход Proxy → TUN при живой сессии передаёт `connectAfter=true`, иначе
+  после перезапуска VPN остался бы выключен.
+- Вне Windows повысить права приложение не может: окно предлагает `sudo`, а
+  новая установка без root начинает с Proxy (`store.defaultMode`).

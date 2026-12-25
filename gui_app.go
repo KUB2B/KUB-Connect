@@ -216,10 +216,30 @@ func (a *App) startup(ctx context.Context) {
 			wruntime.WindowShow(a.ctx)
 			wruntime.WindowUnminimise(a.ctx)
 		},
-		onConnect:    func() { go func() { _ = a.svc.Connect() }() },
+		onConnect:    func() { go a.trayConnect() },
 		onDisconnect: func() { go func() { _ = a.svc.Disconnect() }() },
 		onQuit:       func() { a.quit() },
 	})
+}
+
+// trayConnect connects from the tray. The window may be hidden, so anything the
+// user has to act on brings it up: the admin-rights prompt or the error.
+func (a *App) trayConnect() {
+	st := a.svc.GetState()
+	if st.Conn == string(app.ConnConnected) || st.Conn == string(app.ConnConnecting) {
+		return // the menu label lagged behind
+	}
+	event, msg := "elevation-needed", ""
+	if st.Settings.Mode != string(store.ModeTUN) || st.Caps.Elevated {
+		err := a.svc.Connect()
+		if err == nil {
+			return
+		}
+		event, msg = "connect-failed", err.Error()
+	}
+	wruntime.WindowShow(a.ctx)
+	wruntime.WindowUnminimise(a.ctx)
+	wruntime.EventsEmit(a.ctx, event, msg)
 }
 
 // onSecondInstanceLaunch fires in the first (already-running) instance when the
@@ -324,20 +344,20 @@ type UpdateInfo struct {
 }
 
 // CheckUpdate queries GitHub releases and reports whether a newer version is
-// available. Safe to call concurrently; network errors return Available=false.
-func (a *App) CheckUpdate() UpdateInfo {
+// available. Safe to call concurrently; an error lets the frontend retry soon.
+func (a *App) CheckUpdate() (UpdateInfo, error) {
 	if runtime.GOOS != "windows" {
-		return UpdateInfo{}
+		return UpdateInfo{}, nil
 	}
 	rel, err := updater.CheckLatest()
 	if err != nil {
-		return UpdateInfo{}
+		return UpdateInfo{}, err
 	}
 	return UpdateInfo{
 		Available: updater.IsNewer(version, rel.TagName),
 		Version:   rel.TagName,
 		URL:       rel.HTMLURL,
-	}
+	}, nil
 }
 
 // DownloadAndInstall fetches the latest Windows installer, streaming download

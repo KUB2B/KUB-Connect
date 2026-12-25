@@ -40,14 +40,22 @@ func Parse(link string) (*ServerConfig, error) {
 		PublicKey:   q.Get("pbk"),
 		ShortID:     q.Get("sid"),
 		SpiderX:     q.Get("spx"),
+		PQV:         q.Get("pqv"),
+		Encryption:  q.Get("encryption"),
 		Path:        q.Get("path"),
 		WsHost:      q.Get("host"),
 		ServiceName: q.Get("serviceName"),
 		Mode:        q.Get("mode"),
 		Extra:       q.Get("extra"),
 	}
-	if cfg.Network == "splithttp" { // xhttp's former name
+	switch cfg.Network {
+	case "splithttp": // xhttp's former name
 		cfg.Network = NetworkXHTTP
+	case "raw": // tcp's current name
+		cfg.Network = NetworkTCP
+	}
+	if cfg.Encryption == "none" {
+		cfg.Encryption = ""
 	}
 	if cfg.Network != NetworkXHTTP {
 		cfg.Mode, cfg.Extra = "", "" // grpc links use mode=gun|multi

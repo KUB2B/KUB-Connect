@@ -359,3 +359,22 @@ func TestBuildFakeIPGoesDirect(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildPostQuantum(t *testing.T) {
+	s := sampleServer()
+	s.Security, s.Network, s.Flow = vless.SecurityReality, vless.NetworkXHTTP, "xtls-rprx-vision"
+	s.Encryption, s.PQV = "mlkem768x25519plus.native.0rtt.KEY", "VERIFY"
+	out, err := buildProxyOutbound(s, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Vision over a non-raw transport is valid once VLESS encryption is on.
+	for _, want := range []string{`"encryption":"mlkem768x25519plus.native.0rtt.KEY"`, `"flow":"xtls-rprx-vision"`} {
+		if !strings.Contains(string(out.Settings), want) {
+			t.Errorf("settings %s lack %s", out.Settings, want)
+		}
+	}
+	if out.StreamSettings.RealitySettings.Mldsa65Verify != "VERIFY" {
+		t.Errorf("mldsa65Verify not passed: %+v", out.StreamSettings.RealitySettings)
+	}
+}

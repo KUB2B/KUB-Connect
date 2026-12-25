@@ -1,8 +1,10 @@
 package store
 
 import (
+	"github.com/zki/vless-client/internal/privilege"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -83,8 +85,8 @@ func TestLoadMissingReturnsDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load missing should not error, got %v", err)
 	}
-	if out.Settings.Mode != ModeTUN {
-		t.Errorf("default Mode = %q, want tun", out.Settings.Mode)
+	if out.Settings.Mode != defaultMode() {
+		t.Errorf("default Mode = %q, want %q", out.Settings.Mode, defaultMode())
 	}
 	if !out.Profile.Telegram {
 		t.Errorf("default profile should have Telegram on")
@@ -101,7 +103,7 @@ func TestLoadCorruptBacksUpAndReturnsDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load corrupt: %v", err)
 	}
-	if out.ActiveServer != -1 || out.Settings.Mode != ModeTUN {
+	if out.ActiveServer != -1 || out.Settings.Mode != defaultMode() {
 		t.Fatalf("Load corrupt returned non-default state: %+v", out)
 	}
 	backups, err := filepath.Glob(path + ".corrupt-*")
@@ -246,5 +248,15 @@ func TestLoadLegacyWithoutActiveAuto(t *testing.T) {
 	}
 	if s.ActiveAuto != "" {
 		t.Fatalf("ActiveAuto = %q", s.ActiveAuto)
+	}
+}
+
+func TestDefaultModeIsUsableAtOnce(t *testing.T) {
+	want := ModeProxy
+	if runtime.GOOS == "windows" || privilege.IsElevated() {
+		want = ModeTUN
+	}
+	if got := DefaultState().Settings.Mode; got != want {
+		t.Errorf("default mode = %q, want %q", got, want)
 	}
 }

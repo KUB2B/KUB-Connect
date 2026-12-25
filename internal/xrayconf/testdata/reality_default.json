@@ -6,7 +6,8 @@
     "servers": [
       "1.1.1.1",
       "localhost"
-    ]
+    ],
+    "queryStrategy": "UseIPv4"
   },
   "inbounds": [
     {

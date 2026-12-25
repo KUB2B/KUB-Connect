@@ -38,8 +38,10 @@ type ServerConfig struct {
 	Port     int
 	UUID     string
 	Flow     string
-	Security Security
-	Network  Network
+	// Encryption is VLESS post-quantum encryption; "" = none.
+	Encryption string `json:",omitempty"`
+	Security   Security
+	Network    Network
 
 	// TLS / Reality
 	SNI         string
@@ -50,6 +52,7 @@ type ServerConfig struct {
 	PublicKey string
 	ShortID   string
 	SpiderX   string
+	PQV       string `json:",omitempty"` // ML-DSA-65 verify key
 
 	// ws, xhttp
 	Path   string

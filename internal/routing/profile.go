@@ -156,7 +156,8 @@ type Rule struct {
 }
 
 // Rules returns the ordered rule list. Order encodes priority:
-// direct exceptions first, then private, then proxy matches, then a
+// direct exceptions first, then custom proxy IPs, private, the other proxy
+// matches, then a
 // catch-all direct (whitelist: anything unmatched goes direct).
 func (p Profile) Rules() []Rule {
 	if p.Full {
@@ -167,6 +168,10 @@ func (p Profile) Rules() []Rule {
 	rules = append(rules, p.directExceptions()...)
 	// No RU-direct here: unmatched traffic already goes direct, so a forced
 	// RU rule could only override proxy matches (RU-hosted presets/custom IPs).
+	// Before geoip:private: a corporate subnet the user listed must be tunneled.
+	if len(p.CustomProxyIPs) > 0 {
+		rules = append(rules, Rule{Outbound: OutboundProxy, IPs: p.CustomProxyIPs})
+	}
 	rules = append(rules, Rule{Outbound: OutboundDirect, IPs: []string{"geoip:private"}})
 
 	if p.Telegram {
@@ -184,9 +189,6 @@ func (p Profile) Rules() []Rule {
 	}
 	if len(p.CustomProxyDomains) > 0 {
 		rules = append(rules, Rule{Outbound: OutboundProxy, Domains: domainRules(p.CustomProxyDomains)})
-	}
-	if len(p.CustomProxyIPs) > 0 {
-		rules = append(rules, Rule{Outbound: OutboundProxy, IPs: p.CustomProxyIPs})
 	}
 
 	rules = append(rules, Rule{Outbound: OutboundDirect, Network: "tcp,udp"})
@@ -212,7 +214,11 @@ func (p Profile) fullRules() []Rule {
 	}
 	rules = append(rules, Rule{Outbound: OutboundDirect, IPs: []string{"geoip:private"}})
 	rules = append(rules, Rule{Outbound: OutboundBlock, IPs: []string{"::/0"}})
-	rules = append(rules, Rule{Outbound: OutboundProxy, Network: "tcp,udp"})
+	// Catch-all by IP, not by network: a network rule would match a connection
+	// made by domain on xray's first pass, before IPIfNonMatch resolves it, and
+	// the IP rules above (LAN, geoip:ru, exceptions) would never see it. If the
+	// lookup fails nothing matches and xray uses its first outbound: the proxy.
+	rules = append(rules, Rule{Outbound: OutboundProxy, IPs: []string{"0.0.0.0/0"}})
 	return rules
 }
 

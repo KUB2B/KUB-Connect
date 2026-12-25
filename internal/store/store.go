@@ -7,9 +7,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"time"
 
+	"github.com/zki/vless-client/internal/privilege"
 	"github.com/zki/vless-client/internal/routing"
 	"github.com/zki/vless-client/internal/vless"
 )
@@ -106,13 +108,22 @@ type State struct {
 //	1 — WhatsApp preset switched on for everyone (it became a default).
 const profileVersion = 1
 
+// defaultMode is TUN on Windows, where the app can ask for admin rights itself.
+// Elsewhere TUN needs a start under sudo, so an ordinary start gets Proxy.
+func defaultMode() Mode {
+	if runtime.GOOS == "windows" || privilege.IsElevated() {
+		return ModeTUN
+	}
+	return ModeProxy
+}
+
 // DefaultState returns the initial state for a fresh install.
 func DefaultState() *State {
 	return &State{
 		Servers:        nil,
 		ActiveServer:   -1,
 		Profile:        routing.Default(),
-		Settings:       Settings{Mode: ModeTUN, LogLevel: LogNormal},
+		Settings:       Settings{Mode: defaultMode(), LogLevel: LogNormal},
 		ProfileVersion: profileVersion,
 	}
 }
@@ -179,7 +190,7 @@ func Load(path string) (*State, error) {
 	// A hand-edited file may hold null entries; they would crash every reader.
 	s.Servers = slices.DeleteFunc(s.Servers, func(c *vless.ServerConfig) bool { return c == nil })
 	if s.Settings.Mode != ModeTUN && s.Settings.Mode != ModeProxy {
-		s.Settings.Mode = ModeTUN
+		s.Settings.Mode = defaultMode()
 	}
 	if len(s.Servers) == 0 {
 		s.ActiveServer = -1

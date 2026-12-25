@@ -28,9 +28,23 @@ Meta). `internal/core/geodata_test.go` проверяет, что все кат�
 loop-guard TUN-подсети → block → fake-IP `198.18.0.0/15` → direct (см.
 [tun-mode.md](tun-mode.md)) → `category-ru`/`geoip:ru` → direct (только full-tunnel и только при
 «RU напрямую»; в whitelist его нет — он лишь перебивал бы пресеты/свои адреса с
-российскими IP, например Mango Office) → `geoip:private` → direct →
-Telegram → proxy → кастомные (домены/IP пользователя) → proxy → catch-all →
+российскими IP, например Mango Office) → свои IP → proxy (whitelist; выше
+`geoip:private`, чтобы корпоративная подсеть шла в VPN) → `geoip:private` →
+direct → Telegram → proxy → пресеты и свои домены → proxy → catch-all →
 direct (whitelist) / proxy (full-tunnel).
+
+## Правила по IP и соединения по имени
+
+В режиме Proxy программы передают xray домен, а не адрес. `IPIfNonMatch`
+резолвит его, только если на первом проходе не совпало ни одно правило,
+поэтому последнее правило full-tunnel — `0.0.0.0/0`, а не `tcp,udp`. Не
+менять на `IPOnDemand`: он подменил бы настоящий адрес из TUN ответом DNS и
+сломал бы fake-IP. DNS — `UseIPv4`: адрес IPv6 попал бы под `::/0` → block и
+закрыл бы сайт с IPv6.
+
+В whitelist последнее правило — `tcp,udp` → direct, то есть для соединений
+по имени правила по IP не действуют. Резолвинг добавил бы DNS-запрос (до 4 с,
+если 1.1.1.1 недоступен) к каждому сайту.
 
 ## Ключевые файлы
 

@@ -25,7 +25,7 @@ func (e *fakeEmitter) Emit(name string, data any) {
 // fakeConnector satisfies Connector.
 type fakeConnector struct {
 	started, stopped bool
-	startErr          error
+	startErr         error
 	stopErr          error
 }
 
@@ -59,6 +59,7 @@ func testDepsElevation(t *testing.T, elevated bool) (*Service, *fakeEmitter, *fa
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+	svc.state.Settings.Mode = store.ModeTUN // the default depends on OS and privileges
 	return svc, em, fc, &captured
 }
 
@@ -109,10 +110,6 @@ func TestNewLoadsDefaultStateWhenNoFile(t *testing.T) {
 	}
 	if !st.Profile.Telegram || !st.Profile.ForceRUDirect {
 		t.Errorf("default profile should have Telegram + ForceRUDirect on: %+v", st.Profile)
-	}
-	if st.Settings.Mode != string(store.ModeTUN) {
-		// DefaultState ships Mode=tun; GUI surfaces it but Connect (Task 7) gates it.
-		t.Errorf("default Mode = %q, want tun", st.Settings.Mode)
 	}
 }
 

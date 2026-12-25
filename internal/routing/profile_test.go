@@ -77,8 +77,8 @@ func TestRulesFullTunnel(t *testing.T) {
 
 	// Last rule is the catch-all and must now go to proxy.
 	last := rules[len(rules)-1]
-	if last.Outbound != OutboundProxy || last.Network != "tcp,udp" {
-		t.Fatalf("full catch-all = %+v, want proxy tcp,udp", last)
+	if last.Outbound != OutboundProxy || !contains(last.IPs, "0.0.0.0/0") {
+		t.Fatalf("full catch-all = %+v, want proxy 0.0.0.0/0", last)
 	}
 
 	// Telegram and custom-proxy rules are subsumed and must NOT appear.
@@ -203,5 +203,21 @@ func TestCustomDomainsMatchWholeDomain(t *testing.T) {
 		if r.Outbound == OutboundProxy && !slices.Equal(r.Domains, want) {
 			t.Errorf("proxy = %v, want %v", r.Domains, want)
 		}
+	}
+}
+
+// A corporate subnet the user lists explicitly beats the "LAN stays direct" rule.
+func TestCustomProxyIPsBeatPrivate(t *testing.T) {
+	custom, private := -1, -1
+	for i, r := range (Profile{CustomProxyIPs: []string{"10.20.0.0/16"}}).Rules() {
+		if r.Outbound == OutboundProxy && contains(r.IPs, "10.20.0.0/16") {
+			custom = i
+		}
+		if contains(r.IPs, "geoip:private") {
+			private = i
+		}
+	}
+	if custom < 0 || private < custom {
+		t.Errorf("custom rule at %d, geoip:private at %d: custom must come first", custom, private)
 	}
 }

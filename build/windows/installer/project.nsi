@@ -139,6 +139,7 @@ Section "uninstall"
     # undo the system proxy it may leave behind.
     ExecWait 'taskkill /F /IM "${PRODUCT_EXECUTABLE}" /T'
     !insertmacro kub.resetStaleProxy
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "KUB Connect" # internal/autostart
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
 

@@ -107,6 +107,9 @@ type logConf struct {
 
 type dnsConf struct {
 	Servers []any `json:"servers"`
+	// UseIPv4: the tunnel is IPv4-only, and a resolved AAAA would match the
+	// full-tunnel ::/0 block rule and cut off every dual-stack site.
+	QueryStrategy string `json:"queryStrategy"`
 }
 
 type inbound struct {
@@ -191,11 +194,12 @@ type sockoptConf struct {
 }
 
 type realitySettings struct {
-	ServerName  string `json:"serverName"`
-	Fingerprint string `json:"fingerprint"`
-	PublicKey   string `json:"publicKey"`
-	ShortID     string `json:"shortId"`
-	SpiderX     string `json:"spiderX"`
+	ServerName    string `json:"serverName"`
+	Fingerprint   string `json:"fingerprint"`
+	PublicKey     string `json:"publicKey"`
+	ShortID       string `json:"shortId"`
+	SpiderX       string `json:"spiderX"`
+	Mldsa65Verify string `json:"mldsa65Verify,omitempty"`
 }
 
 type tlsSettings struct {
@@ -297,7 +301,7 @@ func BuildMulti(servers []*vless.ServerConfig, p routing.Profile, opts Options) 
 
 	cfg := xrayConfig{
 		Log: logConf{LogLevel: orDefault(opts.LogLevel, "warning"), Error: opts.LogFile},
-		DNS: dnsConf{Servers: []any{"1.1.1.1", "localhost"}},
+		DNS: dnsConf{Servers: []any{"1.1.1.1", "localhost"}, QueryStrategy: "UseIPv4"},
 		Inbounds: []inbound{{
 			Tag:      "socks-in",
 			Listen:   "127.0.0.1",
@@ -361,9 +365,10 @@ func buildProxyOutbound(s *vless.ServerConfig, mux bool) (outbound, error) {
 	// Mux is incompatible with the xtls-rprx-vision flow; xray refuses to start if
 	// both are set. When mux is on, drop the flow (Reality alone still applies).
 	// Vision needs a raw TCP stream: on ws/grpc/xhttp every connection fails
-	// with "XTLS only supports TLS and REALITY directly".
+	// with "XTLS only supports TLS and REALITY directly" unless VLESS encryption
+	// provides that stream.
 	flow := s.Flow
-	if mux || (s.Network != "" && s.Network != vless.NetworkTCP) {
+	if mux || (s.Encryption == "" && s.Network != "" && s.Network != vless.NetworkTCP) {
 		flow = ""
 	}
 	settings := map[string]any{
@@ -372,7 +377,7 @@ func buildProxyOutbound(s *vless.ServerConfig, mux bool) (outbound, error) {
 			"port":    s.Port,
 			"users": []any{map[string]any{
 				"id":         s.UUID,
-				"encryption": "none",
+				"encryption": orDefault(s.Encryption, "none"),
 				"flow":       flow,
 			}},
 		}},
@@ -389,11 +394,12 @@ func buildProxyOutbound(s *vless.ServerConfig, mux bool) (outbound, error) {
 	switch s.Security {
 	case vless.SecurityReality:
 		stream.RealitySettings = &realitySettings{
-			ServerName:  s.SNI,
-			Fingerprint: orDefault(s.Fingerprint, "chrome"),
-			PublicKey:   s.PublicKey,
-			ShortID:     s.ShortID,
-			SpiderX:     s.SpiderX,
+			ServerName:    s.SNI,
+			Fingerprint:   orDefault(s.Fingerprint, "chrome"),
+			PublicKey:     s.PublicKey,
+			ShortID:       s.ShortID,
+			SpiderX:       s.SpiderX,
+			Mldsa65Verify: s.PQV,
 		}
 	case vless.SecurityTLS:
 		stream.TLSSettings = &tlsSettings{
