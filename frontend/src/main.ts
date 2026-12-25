@@ -2,14 +2,17 @@ import "./style.css";
 import {
   AddServer,
   AutoStatus,
+  ChangeTelegramPort,
   CheckHealth,
   CheckUpdate,
   Connect,
+  CopyTelegramLink,
   Disconnect,
   DownloadAndInstall,
   GetState,
   HideToTray,
   Logs,
+  OpenTelegram,
   Ping,
   Presets,
   QuitApp,
@@ -17,10 +20,12 @@ import {
   RemoveServer,
   RemoveSubscription,
   SetActiveServer,
+  SetAppMode,
   SetAuto,
   Traffic,
   UpdateProfile,
   UpdateSettings,
+  UseTelegram,
 } from "../wailsjs/go/main/App";
 import { BrowserOpenURL, ClipboardGetText, EventsOn } from "../wailsjs/runtime";
 
@@ -75,6 +80,8 @@ type State = {
   activeAuto: string;
   profile: Profile;
   settings: Settings;
+  appMode: string;
+  telegram: { connected: boolean; wasConnected: boolean; portBusy: boolean; port: number };
   conn: string;
   lastError: string;
   health: { state: "" | "checking" | "ok" | "fail"; delayMs: number };
@@ -193,9 +200,11 @@ function setListArea(id: string, ...lists: (string[] | null | undefined)[]) {
   el.value = lists.flatMap((list) => list ?? []).join("\n");
 }
 
+const telegramMode = (state: State) => state.appMode === "telegram";
+
 let onboardingShown = false;
 function maybeShowOnboarding(state: State) {
-  if (state.servers.length !== 0 || onboardingShown) return;
+  if (state.servers.length !== 0 || onboardingShown || telegramMode(state)) return;
   onboardingShown = true;
   // First run: add right on the home screen (quick-add form), no trip to Settings.
   $<HTMLInputElement>("quick-input").focus();
@@ -622,7 +631,7 @@ let autoTimer = 0;
 
 // Polls the balancer's health checks while an auto session is live.
 function syncAutoPoll(state: State) {
-  const want = !!state.activeAuto && state.conn === "connected";
+  const want = !!state.activeAuto && state.conn === "connected" && !telegramMode(state);
   if (!want) {
     window.clearInterval(autoTimer);
     autoTimer = 0;
@@ -659,7 +668,7 @@ function formatDuration(ms: number): string {
 // Polls VPN traffic once a second while connected: speed from the delta.
 function syncTrafficPoll(state: State) {
   const line = $("traffic-line");
-  if (state.conn !== "connected") {
+  if (state.conn !== "connected" || telegramMode(state)) {
     window.clearInterval(trafficTimer);
     trafficTimer = 0;
     trafficGen++;
@@ -686,7 +695,7 @@ function syncTrafficPoll(state: State) {
 }
 
 function renderAutoStatus() {
-  if (!current || !current.activeAuto || current.conn !== "connected") return;
+  if (!current || !current.activeAuto || current.conn !== "connected" || telegramMode(current)) return;
   // The phase can end with an auto-status poll alone (no state event).
   const power = $("power-btn");
   if (!verifying(current) && power.classList.contains("connecting")) {
@@ -763,7 +772,7 @@ function verifying(state: State): boolean {
   if (Date.now() - connectedSince > verifyMaxMs) return false;
   const health = state.health?.state ?? "";
   if (health === "checking") return true;
-  if (health || !state.activeAuto) return false;
+  if (health || !state.activeAuto || telegramMode(state)) return false;
   const st = autoStatus;
   const allChecked = st?.servers.length && st.servers.every((s) => s.checked);
   return !st || (st.current < 0 && !allChecked);
@@ -880,6 +889,58 @@ function render(state: State) {
   maybeShowOnboarding(state);
   $("quick-add").classList.toggle("hidden", state.servers.length > 0);
   $("server-pick").classList.toggle("hidden", state.servers.length === 0);
+  renderTelegram(state);
+}
+
+// renderTelegram has the last word on the home screen: it hides what belongs to
+// the VPN in Telegram mode and shows the way over when the VPN fails.
+function renderTelegram(state: State) {
+  const tg = telegramMode(state);
+  const on = state.conn === "connected";
+  const failed = on && state.health?.state === "fail";
+  const idle = state.conn === "disconnected" || state.conn === "error";
+  document.querySelectorAll<HTMLButtonElement>("[data-app-mode]").forEach((button) => {
+    const active = (button.dataset.appMode === "telegram") === tg;
+    button.setAttribute("aria-pressed", String(active));
+    button.disabled = connectionActionPending || !idle;
+    button.title = !active && !idle ? "Сначала отключитесь" : "";
+  });
+  $("tab-home").classList.toggle("telegram-mode", tg);
+  $("close-modal-text").textContent = tg
+    ? "Telegram работает через приложение, пока оно запущено. Окно можно скрыть."
+    : "Можно скрыть окно и оставить защищённое соединение работать в фоне.";
+  $("tg-actions").classList.toggle("hidden", !tg || !on);
+  $("tg-port").classList.toggle("hidden", !tg || state.conn !== "error" || !state.telegram?.portBusy);
+  $("tg-fallback").classList.toggle("hidden", state.appMode !== "vpn" || !(state.conn === "error" || failed));
+
+  let note = "";
+  if (state.conn === "disconnected" && state.telegram?.wasConnected) {
+    note = "Telegram настроен на KUB Connect. Чтобы он работал без приложения, отключите прокси в настройках Telegram";
+  } else if (tg) {
+    note = "Остальные программы идут напрямую, без VPN";
+  } else if (on && state.telegram?.portBusy) {
+    note = `Порт ${state.telegram.port} недоступен, Telegram не подключится`;
+  }
+  $("tg-note").textContent = note;
+  $("tg-note").classList.toggle("hidden", !note);
+  if (!tg) return;
+
+  $("health-hint").textContent = "";
+  if (state.conn === "disconnected") $("status-description").textContent = "Нажмите кнопку, чтобы Telegram работал без сервера";
+  if (state.conn === "error") $("status-description").textContent = STATUS_DESCRIPTION.error;
+  if (state.conn === "connecting") $("status-description").textContent = "Запускаем прокси для Telegram";
+  if (state.conn === "disconnecting") $("status-description").textContent = "Останавливаем прокси для Telegram";
+  if (!on) return;
+  const [title, text] = failed
+    ? ["Telegram недоступен", "Веб-адреса Telegram недоступны в этой сети"]
+    : state.health?.state === "checking"
+      ? ["Проверка", "Проверяем доступ к Telegram…"]
+      : state.telegram.connected
+        ? ["Telegram работает", state.health?.state === "ok" ? `Соединение с Telegram · ${state.health.delayMs} мс` : "Соединение установлено"]
+        : ["Осталось подключить Telegram", "Откройте его или нажмите «Открыть в Telegram»"];
+  $("status-text").textContent = title;
+  $("status-description").textContent = text;
+  $("status-badge-text").textContent = failed ? "Недоступно" : state.health?.state === "checking" ? "Проверка" : "Включено";
 }
 
 async function refresh() {
@@ -1193,7 +1254,8 @@ function wire() {
 
   $<HTMLButtonElement>("power-btn").addEventListener("click", async () => {
     if (!current) return;
-    if (current.servers.length === 0) {
+    const tg = telegramMode(current);
+    if (current.servers.length === 0 && !tg) {
       setTab("settings");
       $("section-servers").setAttribute("open", "");
       $<HTMLInputElement>("link-input").focus();
@@ -1213,7 +1275,7 @@ function wire() {
         if (current) render(current);
       }
     } else if (current.conn === "disconnected" || current.conn === "error") {
-      if (current.settings.mode === "tun" && current.caps.tunSupported && !current.caps.elevated) {
+      if (!tg && current.settings.mode === "tun" && current.caps.tunSupported && !current.caps.elevated) {
         openElevation(true);
       } else {
         connectionActionPending = true;
@@ -1227,6 +1289,38 @@ function wire() {
           if (current) render(current);
         }
       }
+    }
+  });
+
+  // Everything here changes the connection, so it shares the power button's lock.
+  const connectionAction = async (action: () => Promise<void>) => {
+    if (!current || connectionActionPending) return;
+    connectionActionPending = true;
+    render(current);
+    try {
+      await action();
+    } catch (error) {
+      showGlobalError(errorText(error));
+    } finally {
+      connectionActionPending = false;
+      if (current) render(current);
+    }
+  };
+  document.querySelectorAll<HTMLButtonElement>("[data-app-mode]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (current?.appMode !== button.dataset.appMode) void connectionAction(() => SetAppMode(button.dataset.appMode!));
+    });
+  });
+  $("tg-fallback").addEventListener("click", () => void connectionAction(UseTelegram));
+  $("tg-port").addEventListener("click", () => void connectionAction(ChangeTelegramPort));
+  $("tg-open").addEventListener("click", () => void OpenTelegram());
+  $("tg-copy").addEventListener("click", async () => {
+    try {
+      await CopyTelegramLink();
+      $("tg-copy").textContent = "Скопировано";
+      window.setTimeout(() => { $("tg-copy").textContent = "Скопировать ссылку"; }, 1800);
+    } catch (error) {
+      showGlobalError(errorText(error));
     }
   });
 

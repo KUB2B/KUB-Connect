@@ -12,10 +12,11 @@ import "github.com/zki/vless-client/internal/store"
 func (s *Service) MaybeAutoConnect() {
 	s.mu.Lock()
 	enabled := s.state.Settings.AutoConnect
+	telegram := s.state.AppMode == store.AppTelegram
 	hasActive := s.state.ActiveServer >= 0 && s.state.ActiveServer < len(s.state.Servers)
 	s.mu.Unlock()
 
-	if !enabled || !hasActive {
+	if !enabled || !hasActive && !telegram {
 		return
 	}
 	_ = s.Connect()
@@ -31,6 +32,6 @@ func (s *Service) WantsElevatedAutoConnect() bool {
 	defer s.mu.Unlock()
 	enabled := s.state.Settings.AutoConnect
 	hasActive := s.state.ActiveServer >= 0 && s.state.ActiveServer < len(s.state.Servers)
-	return enabled && hasActive &&
+	return enabled && hasActive && s.state.AppMode != store.AppTelegram &&
 		s.state.Settings.Mode == store.ModeTUN && !s.elevated()
 }

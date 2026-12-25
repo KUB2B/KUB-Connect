@@ -16,10 +16,11 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-const (
-	handshakeTimeout = 30 * time.Second
-	connectedGrace   = time.Minute // Telegram reconnects now and then
-)
+const handshakeTimeout = 30 * time.Second
+
+// ConnectedGrace is how long Connected stays true after the last connection:
+// Telegram reconnects now and then.
+const ConnectedGrace = time.Minute
 
 // Config describes one listening proxy.
 type Config struct {
@@ -86,7 +87,7 @@ func (p *Proxy) Port() int { return p.ln.Addr().(*net.TCPAddr).Port }
 func (p *Proxy) Connected() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.active > 0 || !p.lastSeen.IsZero() && time.Since(p.lastSeen) < connectedGrace
+	return p.active > 0 || !p.lastSeen.IsZero() && time.Since(p.lastSeen) < ConnectedGrace
 }
 
 // Stop closes the listener and every connection and waits for them. It must not

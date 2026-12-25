@@ -6,6 +6,7 @@ import (
 
 	"github.com/zki/vless-client/internal/logbus"
 	"github.com/zki/vless-client/internal/store"
+	"github.com/zki/vless-client/internal/tgproxy"
 )
 
 // Service is the GUI-facing application service.
@@ -29,6 +30,10 @@ type Service struct {
 	session     uint64        // bumped by stopHealth; stale check results are dropped
 	healthStop  func()        // nil when no checks run
 	healthKick  chan struct{} // CheckHealth wakes the checker
+
+	tg         *tgproxy.Proxy // local Telegram proxy; nil when not listening
+	tgSeen     bool           // Telegram connected during the last session
+	tgPortBusy bool           // the saved port could not be opened
 
 	connSubs   map[int]func(ConnState) // conn-state fan-out (tray)
 	connNextID int
@@ -77,6 +82,8 @@ func (s *Service) snapshot() StateDTO {
 		ActiveAuto:    s.state.ActiveAuto,
 		Profile:       profileDTO(s.state.Profile),
 		Settings:      settingsDTO(s.state.Settings),
+		AppMode:       string(s.state.AppMode),
+		Telegram:      s.telegramDTO(),
 		Conn:          string(s.conn),
 		LastError:     s.lastError,
 		Health:        s.health,

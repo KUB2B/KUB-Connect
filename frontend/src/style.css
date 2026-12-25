@@ -408,3 +408,16 @@ body.is-loading .connection-card, body.is-loading .session-summary { opacity: .7
 .sub-warning .button { min-height: 32px; padding: 5px 12px; font-size: .72rem; }
 .sub-top .server-actions { flex-wrap: wrap; justify-content: flex-end; }
 .sub-top .server-action { white-space: nowrap; }
+
+/* VPN / Telegram mode */
+.connection-heading { flex-wrap: wrap; gap: 10px; }
+.segmented.app-mode { width: auto; }
+.app-mode button { flex: none; min-height: 30px; padding: 0 12px; font-size: .76rem; }
+.app-mode button:disabled { cursor: not-allowed; }
+.app-mode button:disabled[aria-pressed="false"] { opacity: .5; }
+.telegram-mode .home-layout { grid-template-columns: 1fr; }
+.telegram-mode :is(.session-summary, #server-pick, #quick-add, #sub-warning, #home-announce) { display: none; }
+.connection-copy .tg-note { max-width: 440px; margin: 8px auto 0; color: var(--muted); font-size: .76rem; }
+.tg-actions { margin-top: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tg-actions .link-button { font-size: .76rem; }
+.tg-switch { margin: 14px 0; }

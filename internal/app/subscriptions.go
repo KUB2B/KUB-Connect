@@ -141,7 +141,7 @@ func (s *Service) RemoveSubscription(id string) error {
 	}
 	active := s.activeServer()
 	inUse := slices.ContainsFunc(s.sessionServers(), func(sv *vless.ServerConfig) bool { return sv.SubID == id })
-	if inUse && s.connector != nil {
+	if inUse && s.vpnInUse() {
 		return fmt.Errorf("сервер используется — сначала отключитесь")
 	}
 	prevServers, prevSubs, prevActive, prevAuto := s.state.Servers, s.state.Subscriptions, s.state.ActiveServer, s.state.ActiveAuto

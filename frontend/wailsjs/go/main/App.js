@@ -10,6 +10,10 @@ export function AutoStatus() {
   return window['go']['main']['App']['AutoStatus']();
 }
 
+export function ChangeTelegramPort() {
+  return window['go']['main']['App']['ChangeTelegramPort']();
+}
+
 export function CheckHealth() {
   return window['go']['main']['App']['CheckHealth']();
 }
@@ -20,6 +24,10 @@ export function CheckUpdate() {
 
 export function Connect() {
   return window['go']['main']['App']['Connect']();
+}
+
+export function CopyTelegramLink() {
+  return window['go']['main']['App']['CopyTelegramLink']();
 }
 
 export function Disconnect() {
@@ -40,6 +48,10 @@ export function HideToTray() {
 
 export function Logs() {
   return window['go']['main']['App']['Logs']();
+}
+
+export function OpenTelegram() {
+  return window['go']['main']['App']['OpenTelegram']();
 }
 
 export function Ping(arg1) {
@@ -74,6 +86,10 @@ export function SetActiveServer(arg1) {
   return window['go']['main']['App']['SetActiveServer'](arg1);
 }
 
+export function SetAppMode(arg1) {
+  return window['go']['main']['App']['SetAppMode'](arg1);
+}
+
 export function SetAuto(arg1) {
   return window['go']['main']['App']['SetAuto'](arg1);
 }
@@ -88,4 +104,8 @@ export function UpdateProfile(arg1) {
 
 export function UpdateSettings(arg1) {
   return window['go']['main']['App']['UpdateSettings'](arg1);
+}
+
+export function UseTelegram() {
+  return window['go']['main']['App']['UseTelegram']();
 }

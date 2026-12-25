@@ -158,6 +158,7 @@ func (a *App) startup(ctx context.Context) {
 		Version:             version,
 		RealPing:            realPing,
 		CheckDomains:        core.CheckDomains,
+		TelegramCheck:       app.CheckTelegram,
 		HealthCheck: func(proxyURL string) (time.Duration, error) {
 			return netping.ViaProxy(proxyURL, "https://www.gstatic.com/generate_204", 8*time.Second)
 		},
@@ -243,7 +244,7 @@ func (a *App) trayConnect() {
 		return // the menu label lagged behind
 	}
 	event, msg := "elevation-needed", ""
-	if st.Settings.Mode != string(store.ModeTUN) || st.Caps.Elevated {
+	if st.AppMode == string(store.AppTelegram) || st.Settings.Mode != string(store.ModeTUN) || st.Caps.Elevated {
 		err := a.svc.Connect()
 		if err == nil {
 			return
@@ -588,6 +589,52 @@ func (a *App) Disconnect() error {
 		return err
 	}
 	return svc.Disconnect()
+}
+
+// SetAppMode chooses what the power button turns on: "vpn" or "telegram".
+func (a *App) SetAppMode(mode string) error {
+	svc, err := a.service()
+	if err != nil {
+		return err
+	}
+	return svc.SetAppMode(mode)
+}
+
+// UseTelegram switches from a VPN that does not work to the Telegram mode.
+func (a *App) UseTelegram() error {
+	svc, err := a.service()
+	if err != nil {
+		return err
+	}
+	return svc.UseTelegram()
+}
+
+// ChangeTelegramPort moves the Telegram proxy to a free port and turns it on.
+func (a *App) ChangeTelegramPort() error {
+	svc, err := a.service()
+	if err != nil {
+		return err
+	}
+	return svc.ChangeTelegramPort()
+}
+
+// OpenTelegram asks Telegram to add the local proxy.
+func (a *App) OpenTelegram() {
+	if svc, err := a.service(); err == nil {
+		if link := svc.TelegramLink(); link != "" {
+			wruntime.BrowserOpenURL(a.ctx, link)
+		}
+	}
+}
+
+// CopyTelegramLink puts the proxy link on the clipboard. The link holds the
+// secret, so it does not travel through the frontend.
+func (a *App) CopyTelegramLink() error {
+	svc, err := a.service()
+	if err != nil {
+		return err
+	}
+	return wruntime.ClipboardSetText(a.ctx, svc.TelegramLink())
 }
 func (a *App) Logs() []string {
 	svc, err := a.service()

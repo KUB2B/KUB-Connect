@@ -53,7 +53,10 @@
           <div class="home-layout">
             <article class="connection-card">
               <div class="connection-heading">
-                <span class="eyebrow">Защита соединения</span>
+                <div class="segmented app-mode" role="group" aria-label="Режим работы">
+                  <button type="button" data-app-mode="vpn" aria-pressed="true">VPN</button>
+                  <button type="button" data-app-mode="telegram" aria-pressed="false">Telegram без VPN</button>
+                </div>
                 <span id="status-badge" class="status-badge connecting"><span class="status-dot"></span><span id="status-badge-text">Загрузка</span></span>
               </div>
 
@@ -87,6 +90,13 @@
                   <button id="health-retry" class="link-button" type="button">Проверить снова</button>
                   <span id="health-hint"></span>
                 </p>
+                <p id="tg-note" class="tg-note hidden"></p>
+                <div id="tg-actions" class="tg-actions hidden">
+                  <button id="tg-open" class="button button-accent" type="button">Открыть в Telegram</button>
+                  <button id="tg-copy" class="link-button" type="button">Скопировать ссылку</button>
+                </div>
+                <button id="tg-port" class="button button-accent tg-switch hidden" type="button">Выбрать другой порт</button>
+                <button id="tg-fallback" class="button button-accent tg-switch hidden" type="button">Включить Telegram без VPN</button>
               </div>
 
               <form id="quick-add" class="quick-add hidden">
@@ -215,7 +225,7 @@
             <summary><span><strong>Запуск</strong><small>Поведение приложения при входе</small></span><span class="summary-chevron" aria-hidden="true"></span></summary>
             <div class="card-content stack compact-stack">
               <label id="autostart-row" class="toggle-row"><span><strong>Автозапуск</strong><small>Запускать KUB Connect при входе в систему</small></span><input type="checkbox" id="autostart-toggle" class="toggle-switch" /></label>
-              <label class="toggle-row"><span><strong>Автоподключение</strong><small>Подключаться к выбранному серверу после запуска</small></span><input type="checkbox" id="autoconnect-toggle" class="toggle-switch" /></label>
+              <label class="toggle-row"><span><strong>Автоподключение</strong><small>Включать выбранный на главной режим после запуска</small></span><input type="checkbox" id="autoconnect-toggle" class="toggle-switch" /></label>
             </div>
           </details>
 

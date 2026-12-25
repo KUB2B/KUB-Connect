@@ -44,6 +44,22 @@ func NormalizeLogLevel(level string) string {
 	}
 }
 
+// AppMode is what the power button turns on.
+type AppMode string
+
+const (
+	AppVPN      AppMode = "vpn"
+	AppTelegram AppMode = "telegram" // local Telegram proxy, no VPN server
+)
+
+// TelegramState is the local Telegram proxy's identity. Telegram remembers both
+// values, so they must survive restarts.
+type TelegramState struct {
+	Secret string `json:"secret"` // hex; never log it
+	Port   int    `json:"port"`   // 0 = not chosen yet
+	Linked bool   `json:"linked"` // Telegram has connected with this secret and port
+}
+
 // Settings holds app-level toggles.
 type Settings struct {
 	Mode        Mode `json:"mode"`
@@ -91,6 +107,8 @@ type State struct {
 	ActiveAuto string          `json:"activeAuto"`
 	Profile    routing.Profile `json:"profile"`
 	Settings   Settings        `json:"settings"`
+	AppMode    AppMode         `json:"appMode"`
+	Telegram   TelegramState   `json:"telegram"`
 	// PendingConnect is a one-shot intent set before an elevated restart so the
 	// new instance auto-connects once, regardless of the AutoConnect setting.
 	// Cleared after it is consumed on startup.
@@ -124,6 +142,7 @@ func DefaultState() *State {
 		ActiveServer:   -1,
 		Profile:        routing.Default(),
 		Settings:       Settings{Mode: defaultMode(), LogLevel: LogNormal},
+		AppMode:        AppVPN,
 		ProfileVersion: profileVersion,
 	}
 }
@@ -191,6 +210,9 @@ func Load(path string) (*State, error) {
 	s.Servers = slices.DeleteFunc(s.Servers, func(c *vless.ServerConfig) bool { return c == nil })
 	if s.Settings.Mode != ModeTUN && s.Settings.Mode != ModeProxy {
 		s.Settings.Mode = defaultMode()
+	}
+	if s.AppMode != AppTelegram {
+		s.AppMode = AppVPN
 	}
 	if len(s.Servers) == 0 {
 		s.ActiveServer = -1

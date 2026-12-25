@@ -142,6 +142,10 @@ func (s *Service) connectLocked() error {
 		s.stopTailing()
 		s.stopNetWatch()
 	}
+	s.tgSeen, s.tgPortBusy = false, false
+	if s.state.AppMode == store.AppTelegram {
+		return s.connectTelegramLocked()
+	}
 	servers := s.sessionServers()
 	if len(servers) == 0 {
 		return fmt.Errorf("no active server selected")
@@ -318,8 +322,9 @@ func (s *Service) connectLocked() error {
 	if probe > 0 {
 		u := url.URL{Scheme: "socks5", User: url.UserPassword(xrayconf.SocksUser, probePassword), Host: fmt.Sprintf("127.0.0.1:%d", probe)}
 		s.vpnProxy = u.String()
-		s.startHealth(s.vpnProxy)
+		s.startHealth(s.deps.HealthCheck, s.vpnProxy)
 	}
+	s.startTelegramViaVPN(cc)
 	s.connectedAt = time.Now()
 	s.setConn(ConnConnected, "")
 	return nil
@@ -356,8 +361,8 @@ func (s *Service) sessionServers() []*vless.ServerConfig {
 // reconnectLocked restarts a live session so it picks up a new server set.
 // Caller holds s.mu.
 func (s *Service) reconnectLocked() error {
-	if s.conn != ConnConnected {
-		return nil
+	if s.conn != ConnConnected || s.state.AppMode == store.AppTelegram {
+		return nil // the Telegram mode uses no servers
 	}
 	if err := s.disconnectLocked(); err != nil {
 		return err
@@ -379,6 +384,7 @@ func (s *Service) disconnectLocked() error {
 		return nil
 	}
 	s.setConn(ConnDisconnecting, "")
+	s.stopTelegram()
 	err := s.connector.Stop()
 	if err != nil {
 		s.setConn(ConnError, err.Error())

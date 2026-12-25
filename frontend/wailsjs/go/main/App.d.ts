@@ -7,11 +7,15 @@ export function AddServer(arg1:string):Promise<void>;
 
 export function AutoStatus():Promise<app.AutoStatusDTO>;
 
+export function ChangeTelegramPort():Promise<void>;
+
 export function CheckHealth():Promise<void>;
 
 export function CheckUpdate():Promise<main.UpdateInfo>;
 
 export function Connect():Promise<void>;
+
+export function CopyTelegramLink():Promise<void>;
 
 export function Disconnect():Promise<void>;
 
@@ -22,6 +26,8 @@ export function GetState():Promise<app.StateDTO>;
 export function HideToTray():Promise<void>;
 
 export function Logs():Promise<Array<string>>;
+
+export function OpenTelegram():Promise<void>;
 
 export function Ping(arg1:number):Promise<app.PingResultDTO>;
 
@@ -39,6 +45,8 @@ export function RemoveSubscription(arg1:string):Promise<void>;
 
 export function SetActiveServer(arg1:number):Promise<void>;
 
+export function SetAppMode(arg1:string):Promise<void>;
+
 export function SetAuto(arg1:string):Promise<void>;
 
 export function Traffic():Promise<app.TrafficDTO>;
@@ -46,3 +54,5 @@ export function Traffic():Promise<app.TrafficDTO>;
 export function UpdateProfile(arg1:app.ProfileDTO):Promise<void>;
 
 export function UpdateSettings(arg1:app.SettingsDTO):Promise<void>;
+
+export function UseTelegram():Promise<void>;

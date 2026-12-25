@@ -82,6 +82,8 @@ cd frontend && npm run dev     # vite dev server
   категории, захардкоженные CIDR Telegram — в каноническом geoip.dat нет
   категории `geoip:telegram`).
 - **`internal/vless`** — парсер ссылок `vless://` (транспорты tcp/ws/grpc/xhttp; Vision-flow только на tcp — на остальных xrayconf его отбрасывает) и `hysteria2://`/`hy2://` (`ParseLink`); `ServerConfig` — общий тип сервера для обоих протоколов.
+- **`internal/tgproxy`** — локальный MTProto-прокси для режима «Telegram без VPN»
+  (WebSocket к `kwsN.web.telegram.org`), без зависимостей от xray и GUI.
 - **`internal/subscription`** — скачивание и разбор URL подписки (base64-список ссылок + заголовки).
 - **`internal/store`** — персистентное состояние (`~/.../state.json`):
   серверы, настройки, флаг `PendingConnect` (см. ниже про elevation).
@@ -102,6 +104,7 @@ cd frontend && npm run dev     # vite dev server
   `wails build`/`wails dev`, изменения в них не редактировать руками).
 - **`cmd/headless`** — отладочный CLI без GUI: `xrayconf` + `tunnel` + `core`
   напрямую, **мимо `internal/app`**, только режим Proxy. Не входит в релизы.
+- **`cmd/tgproxy`** — проверка пути к Telegram и прокси без GUI. Не входит в релизы.
 
 Кросс-платформенность держится на **build tags**, а не на рантайм-ветвлении:
 для правки платформенной логики почти всегда нужно поправить несколько файлов
@@ -119,5 +122,6 @@ cd frontend && npm run dev     # vite dev server
 - [Hysteria2](docs/features/hysteria2.md) — ссылка hy2://, outbound xray (finalmask), pinSHA256 вместо allowInsecure, реальный пинг
 - [Проверка интернета, скорость, трафик](docs/features/health-and-stats.md) — probe-inbound, health check, stats-счётчики xray
 - [Авто-балансер](docs/features/auto-balancer.md) — режим «Авто» подписки: observatory + leastPing, ActiveAuto, живой статус
+- [Telegram без VPN](docs/features/telegram-mode.md) — запасной режим: MTProto-прокси через WebSocket, порт/секрет, работа поверх VPN
 
 См. также `README.md`, `docs/INSTALL.md`, `docs/USER-GUIDE.md`, `CHANGELOG.md`.

@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"time"
+
+	"github.com/zki/vless-client/internal/store"
 )
 
 const healthInterval = 2 * time.Minute
@@ -11,17 +13,18 @@ const healthInterval = 2 * time.Minute
 // so a transient timeout right after connecting is not a 2-minute false alarm.
 var healthRetry = 15 * time.Second
 
-// HealthDTO says whether the internet is reachable through the VPN.
+// HealthDTO says whether the internet is reachable through the VPN, or Telegram
+// without it in Telegram mode.
 type HealthDTO struct {
 	State   string `json:"state"` // "" (not connected) | "checking" | "ok" | "fail"
 	DelayMs int64  `json:"delayMs"`
 }
 
-// startHealth checks the tunnel right away and every healthInterval until
+// startHealth runs check right away and every healthInterval until
 // stopHealth. Caller holds s.mu.
-func (s *Service) startHealth(proxyURL string) {
+func (s *Service) startHealth(check func(proxyURL string) (time.Duration, error), proxyURL string) {
 	s.stopHealth()
-	if s.deps.HealthCheck == nil {
+	if check == nil {
 		return
 	}
 	gen := s.session
@@ -32,7 +35,7 @@ func (s *Service) startHealth(proxyURL string) {
 	go func() {
 		failures := 0
 		for {
-			d, err := s.deps.HealthCheck(proxyURL) // network I/O outside s.mu
+			d, err := check(proxyURL) // network I/O outside s.mu
 			s.mu.Lock()
 			if gen != s.session || ctx.Err() != nil {
 				s.mu.Unlock()
@@ -56,7 +59,11 @@ func (s *Service) startHealth(proxyURL string) {
 				failures++
 				s.health = HealthDTO{State: "fail"}
 				if prev != "fail" {
-					s.bus.Append("warning: VPN connected but no internet through the server: " + err.Error())
+					msg := "warning: VPN connected but no internet through the server: "
+					if s.state.AppMode == store.AppTelegram {
+						msg = "warning: Telegram's web addresses do not answer: "
+					}
+					s.bus.Append(msg + oneLine(err))
 				}
 			}
 			s.emitState()

@@ -192,6 +192,24 @@ export namespace app {
 	        this.logLevel = source["logLevel"];
 	    }
 	}
+	export class TelegramDTO {
+	    connected: boolean;
+	    wasConnected: boolean;
+	    portBusy: boolean;
+	    port: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TelegramDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connected = source["connected"];
+	        this.wasConnected = source["wasConnected"];
+	        this.portBusy = source["portBusy"];
+	        this.port = source["port"];
+	    }
+	}
 	export class SubscriptionDTO {
 	    id: string;
 	    name: string;
@@ -235,6 +253,8 @@ export namespace app {
 	    activeAuto: string;
 	    profile: ProfileDTO;
 	    settings: SettingsDTO;
+	    appMode: string;
+	    telegram: TelegramDTO;
 	    conn: string;
 	    lastError: string;
 	    health: HealthDTO;
@@ -252,6 +272,8 @@ export namespace app {
 	        this.activeAuto = source["activeAuto"];
 	        this.profile = this.convertValues(source["profile"], ProfileDTO);
 	        this.settings = this.convertValues(source["settings"], SettingsDTO);
+	        this.appMode = source["appMode"];
+	        this.telegram = this.convertValues(source["telegram"], TelegramDTO);
 	        this.conn = source["conn"];
 	        this.lastError = source["lastError"];
 	        this.health = this.convertValues(source["health"], HealthDTO);
@@ -276,6 +298,7 @@ export namespace app {
 		    return a;
 		}
 	}
+	
 	
 	export class TrafficDTO {
 	    up: number;

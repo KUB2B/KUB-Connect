@@ -9,6 +9,7 @@ import (
 
 	"github.com/zki/vless-client/internal/routing"
 	"github.com/zki/vless-client/internal/store"
+	"github.com/zki/vless-client/internal/tgproxy"
 	"github.com/zki/vless-client/internal/vless"
 )
 
@@ -115,6 +116,11 @@ type Deps struct {
 	// HealthCheck measures an HTTP round trip through the session's probe
 	// inbound (always routed to the VPN). Nil = no health checks.
 	HealthCheck func(proxyURL string) (time.Duration, error)
+	// TelegramCheck measures a round trip to Telegram's web endpoint, bypassing
+	// the VPN (tgproxy.Probe). Nil = no checks in Telegram mode.
+	TelegramCheck func() (time.Duration, error)
+	// TelegramDial reaches Telegram in Telegram mode. Nil = a direct connection.
+	TelegramDial tgproxy.DialFunc
 	// CheckDomains reports whether xray accepts these domain rules
 	// (core.CheckDomains). Nil = only the basic syntax is checked.
 	CheckDomains func(rules []string) error
@@ -199,6 +205,15 @@ type CapsDTO struct {
 	AutostartSupported  bool   `json:"autostartSupported"`
 }
 
+// TelegramDTO is the local Telegram proxy as shown in the UI. It never carries
+// the secret.
+type TelegramDTO struct {
+	Connected    bool `json:"connected"`    // Telegram uses the proxy now
+	WasConnected bool `json:"wasConnected"` // it did during the last session
+	PortBusy     bool `json:"portBusy"`     // the saved port cannot be opened
+	Port         int  `json:"port"`
+}
+
 // StateDTO is the full snapshot the frontend renders.
 type StateDTO struct {
 	Servers       []ServerDTO       `json:"servers"`
@@ -207,6 +222,8 @@ type StateDTO struct {
 	ActiveAuto    string            `json:"activeAuto"`
 	Profile       ProfileDTO        `json:"profile"`
 	Settings      SettingsDTO       `json:"settings"`
+	AppMode       string            `json:"appMode"` // "vpn" | "telegram"
+	Telegram      TelegramDTO       `json:"telegram"`
 	Conn          string            `json:"conn"`
 	LastError     string            `json:"lastError"`
 	Health        HealthDTO         `json:"health"`

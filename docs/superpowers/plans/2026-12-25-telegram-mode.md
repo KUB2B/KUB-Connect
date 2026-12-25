@@ -1,6 +1,6 @@
 # Режим «Telegram без VPN» Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Telegram Desktop работает через KUB Connect без VPN-сервера: локальный MTProto-прокси поверх веб-адресов Telegram и отдельный режим на главной.
 
@@ -94,8 +94,8 @@ Telegram TelegramDTO `json:"telegram"` // {connected, wasConnected, portBusy boo
 ```
 Health в режиме Telegram пишется в тот же `HealthDTO`. `Deps.TgProbe` подменяется в тестах.
 
-- [ ] **Step 1: Тесты:** `TestTelegramNeedsNoServerOrAdmin`; `TestProxyLifetime` (таблица «когда слушает» из спецификации); `TestVPNModeNeverDialsDirect` (наверх только через SOCKS сессии; SOCKS мёртв → обрыв); `TestPortAndSecretSurviveRestart`; `TestBusyPort` (Telegram → ошибка и `portBusy`; VPN → подключён и `portBusy`); `TestChangePort`; `TestUseTelegramKeepsModeWhenDisconnectFails`; `TestModeLockedWhileConnected`; `TestAutoConnectTelegram` (без серверов, `WantsElevatedAutoConnect()==false`); `TestSubscriptionRefreshKeepsTelegramSession`; `TestOldStateLoadsAsVPN`.
-- [ ] **Step 2:** FAIL. **Step 3:** реализация. **Step 4:** `go test -race ./...` → ok.
+- [x] **Step 1: Тесты:** `TestTelegramNeedsNoServerOrAdmin`; `TestProxyLifetime` (таблица «когда слушает» из спецификации); `TestVPNModeNeverDialsDirect` (наверх только через SOCKS сессии; SOCKS мёртв → обрыв); `TestPortAndSecretSurviveRestart`; `TestBusyPort` (Telegram → ошибка и `portBusy`; VPN → подключён и `portBusy`); `TestChangePort`; `TestUseTelegramKeepsModeWhenDisconnectFails`; `TestModeLockedWhileConnected`; `TestAutoConnectTelegram` (без серверов, `WantsElevatedAutoConnect()==false`); `TestSubscriptionRefreshKeepsTelegramSession`; `TestOldStateLoadsAsVPN`.
+- [x] **Step 2:** FAIL. **Step 3:** реализация. **Step 4:** `go test -race ./...` → ok.
 
 ### Task 4: GUI
 
@@ -103,12 +103,12 @@ Health в режиме Telegram пишется в тот же `HealthDTO`. `Deps
 
 **Consumes:** API Task 3. **Produces:** привязки `SetAppMode`, `UseTelegram`, `ChangeTelegramPort`, `CopyTelegramLink`, `OpenTelegram`.
 
-- [ ] **Step 1:** Привязки; `UseTelegram` не требует повышения прав. Проверить, что `BrowserOpenURL` открывает `tg://` на Windows; если нет — `ShellExecuteW`.
-- [ ] **Step 2:** Главная по макету и таблице состояний; скрытие блоков VPN; подсказка после выключения; кнопка «Включить Telegram без VPN» при `conn=error` или `health=fail`, но не после отказа от прав администратора.
-- [ ] **Step 3:** Браузер с заглушкой Go: каждая строка таблицы состояний, переход при отказе, ширина окна 480 px, клавиатура. `npm run build`, `go vet -tags wails` для Linux и Windows.
+- [x] **Step 1:** Привязки; `UseTelegram` не требует повышения прав. Проверить, что `BrowserOpenURL` открывает `tg://` на Windows; если нет — `ShellExecuteW`.
+- [x] **Step 2:** Главная по макету и таблице состояний; скрытие блоков VPN; подсказка после выключения; кнопка «Включить Telegram без VPN» при `conn=error` или `health=fail`, но не после отказа от прав администратора.
+- [x] **Step 3:** Браузер с заглушкой Go: каждая строка таблицы состояний, переход при отказе, ширина окна 480 px, клавиатура. `npm run build`, `go vet -tags wails` для Linux и Windows.
 
 ### Task 5: документация и сборка
 
-- [ ] `docs/features/telegram-mode.md` (новый), `USER-GUIDE.md`, `CHANGELOG.md`, `CLAUDE.md`, ссылка на tg-ws-proxy (MIT).
-- [ ] Полный прогон: `go test ./...`, `-race`, vet трёх ОС, `govulncheck`, установщики Windows 10 и 7.
+- [x] `docs/features/telegram-mode.md` (новый), `USER-GUIDE.md`, `CHANGELOG.md`, `CLAUDE.md`, ссылка на tg-ws-proxy (MIT).
+- [x] Полный прогон: `go test ./...`, `-race`, vet трёх ОС, `govulncheck`, установщики Windows 10 и 7.
 - [ ] Ручные проверки из спецификации — за пользователем.

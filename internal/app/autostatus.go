@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/zki/vless-client/internal/store"
 	"github.com/zki/vless-client/internal/xrayconf"
 )
 
@@ -32,7 +33,7 @@ func (s *Service) AutoStatus() AutoStatusDTO {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := AutoStatusDTO{Current: -1}
-	if s.state.ActiveAuto == "" || s.conn != ConnConnected {
+	if s.state.ActiveAuto == "" || s.conn != ConnConnected || s.state.AppMode == store.AppTelegram {
 		return st
 	}
 	servers := s.sessionServers()
