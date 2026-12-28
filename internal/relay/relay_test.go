@@ -59,9 +59,9 @@ func TestAddAndReload(t *testing.T) {
 	}
 	r := request(s)
 	r.ListenPort, _ = listenPort(t)
-	r.Domain = "localhost"
+	r.Domain = "127.0.0.1"
 	v := mustAdd(t, m, r)
-	if v.Target != "198.51.100.7:443" || v.Domain != "localhost" {
+	if v.Target != "198.51.100.7:443" || v.Domain != "127.0.0.1" {
 		t.Errorf("view = %+v", v)
 	}
 	calls := s.passwordCalls.Load()
