@@ -64,6 +64,8 @@ export function SetAppMode(arg1:string):Promise<void>;
 
 export function SetAuto(arg1:string):Promise<void>;
 
+export function SetRelayPorts(arg1:string,arg2:Array<number>):Promise<void>;
+
 export function Traffic():Promise<app.TrafficDTO>;
 
 export function UpdateProfile(arg1:app.ProfileDTO):Promise<void>;

@@ -108,7 +108,7 @@ func TestApplyIPv6(t *testing.T) {
 	if svc := h.read(t, unitService); !strings.Contains(svc, " [2001:db8::1]:443\n") {
 		t.Error(svc)
 	}
-	if st, err := c.status(t.Context()); err != nil || st.Forward != f {
+	if st, err := c.status(t.Context()); err != nil || !st.Forward.equal(f) {
 		t.Errorf("status = %+v, %v", st, err)
 	}
 }
@@ -158,7 +158,7 @@ func TestApplyRetarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, err := c.status(t.Context())
-	if err != nil || !st.Installed || !st.Active || !st.TargetOK || st.Forward != next {
+	if err != nil || !st.Installed || !st.Active || !st.TargetOK || !st.Forward.equal(next) {
 		t.Errorf("status = %+v, %v", st, err)
 	}
 	if err := c.apply(t.Context(), forward(8443, "198.51.100.8:443")); !errors.Is(err, ErrPortBusy) {
@@ -182,7 +182,7 @@ func TestRetargetUnreachableKeepsOld(t *testing.T) {
 	if b, _ := os.ReadFile(h.calls); strings.Contains(string(b), "stop") {
 		t.Errorf("working relay was stopped:\n%s", b)
 	}
-	if st, err := c.status(t.Context()); err != nil || !st.Active || st.Forward != old {
+	if st, err := c.status(t.Context()); err != nil || !st.Active || !st.Forward.equal(old) {
 		t.Errorf("status = %+v, %v", st, err)
 	}
 }
@@ -196,7 +196,7 @@ func TestStatusIgnoresLoginShellOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.banner = "Welcome back!\n"
-	if st, err := c.status(t.Context()); err != nil || st.Forward != f {
+	if st, err := c.status(t.Context()); err != nil || !st.Forward.equal(f) {
 		t.Errorf("status = %+v, %v", st, err)
 	}
 }
@@ -237,7 +237,7 @@ func TestApplyRollback(t *testing.T) {
 	if err := c.apply(t.Context(), forward(8443, "198.51.100.66:443")); !errors.Is(err, ErrNotStarted) {
 		t.Fatalf("err = %v", err)
 	}
-	if st, err := c.status(t.Context()); err != nil || !st.Active || st.Forward != good {
+	if st, err := c.status(t.Context()); err != nil || !st.Active || !st.Forward.equal(good) {
 		t.Errorf("old relay not restored: %+v, %v", st, err)
 	}
 }
@@ -247,6 +247,86 @@ func TestStatusNotInstalled(t *testing.T) {
 	newFakeHost(t, s)
 	if st, err := s.login(t).status(t.Context()); err != nil || st.Installed || st.Active {
 		t.Errorf("status = %+v, %v", st, err)
+	}
+}
+
+func TestExtraPorts(t *testing.T) {
+	s := startServer(t)
+	h := newFakeHost(t, s)
+	c := s.login(t)
+	f := forward(443, "[2001:db8::1]:8443")
+	if err := c.apply(t.Context(), f); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(h.calls)
+	f.Extra = []int{80, 2096}
+	if err := c.apply(t.Context(), f); err != nil {
+		t.Fatal(err)
+	}
+	if svc := h.read(t, "kub-relay-2096.service"); !strings.Contains(svc, " [2001:db8::1]:2096\n") || !strings.Contains(svc, "\nRequires=kub-relay-2096.socket\n") {
+		t.Error(svc)
+	}
+	// Users connected through the main port must not notice.
+	if b, _ := os.ReadFile(h.calls); strings.Contains(string(b), "stop kub-relay.") {
+		t.Errorf("main relay restarted:\n%s", b)
+	}
+	st, err := c.status(t.Context())
+	if err != nil || !st.Forward.equal(f) || !st.ExtraOK[80] || !st.ExtraOK[2096] {
+		t.Errorf("status = %+v, %v", st, err)
+	}
+
+	f.Target, f.Extra = netip.MustParseAddrPort("198.51.100.8:443"), []int{2096}
+	if err := c.apply(t.Context(), f); err != nil {
+		t.Fatal(err)
+	}
+	if h.read(t, "kub-relay-80.socket")+h.read(t, "kub-relay-80.service") != "" {
+		t.Error("removed port left units")
+	}
+	if b, _ := os.ReadFile(h.calls); !strings.Contains(string(b), "disable kub-relay-80.socket\n") {
+		t.Errorf("removed port not disabled:\n%s", b)
+	}
+	if st, err := c.status(t.Context()); err != nil || !st.Forward.equal(f) {
+		t.Errorf("status = %+v, %v", st, err)
+	}
+	if err := c.uninstall(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := os.ReadDir(h.units); len(l) != 0 {
+		t.Errorf("left: %v", l)
+	}
+}
+
+func TestExtraPortsRollback(t *testing.T) {
+	s := startServer(t)
+	h := newFakeHost(t, s)
+	c := s.login(t)
+	old := forward(443, "198.51.100.7:443")
+	old.Extra = []int{80}
+	if err := c.apply(t.Context(), old); err != nil {
+		t.Fatal(err)
+	}
+	s.env = append(s.env, "FAKE_BAD=198.51.100.66")
+	bad := forward(443, "198.51.100.66:443")
+	bad.Extra = []int{2096}
+	if err := c.apply(t.Context(), bad); !errors.Is(err, ErrNotStarted) {
+		t.Fatalf("err = %v", err)
+	}
+	if st, err := c.status(t.Context()); err != nil || !st.Active || !st.Forward.equal(old) || !st.ExtraOK[80] {
+		t.Errorf("not restored: %+v, %v", st, err)
+	}
+	if h.read(t, "kub-relay-2096.socket") != "" {
+		t.Error("new port left behind")
+	}
+}
+
+func TestExtraPortForeignUnit(t *testing.T) {
+	s := startServer(t)
+	h := newFakeHost(t, s)
+	os.WriteFile(filepath.Join(h.units, "kub-relay-80.socket"), []byte("[Unit]\n"), 0o644)
+	f := forward(443, "198.51.100.7:443")
+	f.Extra = []int{80}
+	if err := s.login(t).apply(t.Context(), f); !errors.Is(err, ErrForeignUnits) || h.read(t, "kub-relay-80.socket") != "[Unit]\n" {
+		t.Errorf("err = %v", err)
 	}
 }
 

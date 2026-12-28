@@ -370,6 +370,22 @@ export namespace relay {
 	        this.targetPort = source["targetPort"];
 	    }
 	}
+	export class PortCheck {
+	    port: number;
+	    open: boolean;
+	    targetOk: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PortCheck(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.port = source["port"];
+	        this.open = source["open"];
+	        this.targetOk = source["targetOk"];
+	    }
+	}
 	export class CheckResult {
 	    ssh: boolean;
 	    installed: boolean;
@@ -377,6 +393,7 @@ export namespace relay {
 	    portOpen: boolean;
 	    targetOk: boolean;
 	    domainOk: boolean;
+	    extra: PortCheck[];
 	    domainIps: string[];
 	    error: string;
 	
@@ -392,16 +409,37 @@ export namespace relay {
 	        this.portOpen = source["portOpen"];
 	        this.targetOk = source["targetOk"];
 	        this.domainOk = source["domainOk"];
+	        this.extra = this.convertValues(source["extra"], PortCheck);
 	        this.domainIps = source["domainIps"];
 	        this.error = source["error"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
+	
 	export class View {
 	    id: string;
 	    host: string;
 	    domain: string;
 	    listenPort: number;
 	    target: string;
+	    extra: number[];
 	
 	    static createFrom(source: any = {}) {
 	        return new View(source);
@@ -414,6 +452,7 @@ export namespace relay {
 	        this.domain = source["domain"];
 	        this.listenPort = source["listenPort"];
 	        this.target = source["target"];
+	        this.extra = source["extra"];
 	    }
 	}
 

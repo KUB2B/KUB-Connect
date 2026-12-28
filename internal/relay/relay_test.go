@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -234,6 +235,57 @@ func TestRetarget(t *testing.T) {
 	m.Check(t.Context(), v.ID)
 	if l, _ := m.List(); l[0].Target != "198.51.100.9:443" || l[0].ListenPort != 8443 {
 		t.Errorf("not refreshed: %+v", l[0])
+	}
+}
+
+func TestSetExtra(t *testing.T) {
+	s, _, m := setup(t)
+	r := request(s)
+	r.ListenPort, _ = listenPort(t)
+	v := mustAdd(t, m, r)
+	open, _ := listenPort(t)
+	closed, ln := listenPort(t)
+	ln.Close()
+	if err := m.SetExtra(t.Context(), v.ID, []int{closed, open}); err != nil {
+		t.Fatal(err)
+	}
+	want := []int{open, closed}
+	slices.Sort(want)
+	if l, _ := m.List(); !slices.Equal(l[0].Extra, want) {
+		t.Errorf("view = %+v", l[0])
+	}
+	got := m.Check(t.Context(), v.ID)
+	if len(got.Extra) != 2 || !got.PortOpen {
+		t.Fatalf("Check = %+v", got)
+	}
+	for _, e := range got.Extra {
+		if e.Open != (e.Port == open) || !e.TargetOK {
+			t.Errorf("extra = %+v", e)
+		}
+	}
+	for name, bad := range map[string][]int{
+		"main port": {r.ListenPort}, "ssh port": {s.Port}, "twice": {80, 80}, "range": {70000},
+		"too many": {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
+	} {
+		if err := m.SetExtra(t.Context(), v.ID, bad); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	// Both changing the address and adding the server again keep the ports.
+	if err := m.Retarget(t.Context(), v.ID, "198.51.100.8", 443); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Forget(v.ID); err != nil {
+		t.Fatal(err)
+	}
+	if v = mustAdd(t, m, r); !slices.Equal(v.Extra, want) {
+		t.Errorf("after adding again: %+v", v)
+	}
+	if err := m.SetExtra(t.Context(), v.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := m.List(); len(l[0].Extra) != 0 {
+		t.Errorf("view = %+v", l[0])
 	}
 }
 

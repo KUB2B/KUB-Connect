@@ -698,6 +698,15 @@ func (a *App) RetargetRelay(id, ip string, port int) error {
 	return m.Retarget(a.ctx, id, ip, port)
 }
 
+// SetRelayPorts replaces the extra ports the relay forwards.
+func (a *App) SetRelayPorts(id string, ports []int) error {
+	m, err := a.relayManager()
+	if err != nil {
+		return err
+	}
+	return m.SetExtra(a.ctx, id, ports)
+}
+
 // RemoveRelay removes the relay from the server and from the app.
 func (a *App) RemoveRelay(id string) error {
 	m, err := a.relayManager()

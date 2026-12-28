@@ -29,6 +29,7 @@ import {
   SetActiveServer,
   SetAppMode,
   SetAuto,
+  SetRelayPorts,
   Traffic,
   UpdateProfile,
   UpdateSettings,
@@ -1230,8 +1231,8 @@ const looksLikeIP = (value: string) =>
 // --- Relay servers: an administrator section opened by 7 quick clicks on the
 // version. Hidden, not protected: the app ships no addresses or keys.
 
-type Relay = { id: string; host: string; domain: string; listenPort: number; target: string };
-type RelayCheck = { ssh: boolean; installed: boolean; active: boolean; portOpen: boolean; targetOk: boolean; domainOk: boolean; domainIps: string[] | null; error: string };
+type Relay = { id: string; host: string; domain: string; listenPort: number; target: string; extra: number[] | null };
+type RelayCheck = { ssh: boolean; installed: boolean; active: boolean; portOpen: boolean; targetOk: boolean; domainOk: boolean; domainIps: string[] | null; extra: { port: number; open: boolean; targetOk: boolean }[] | null; error: string };
 const RELAYS_KEY = "ui.relays";
 const DOMAIN_WARNING = "Домен пока не указывает на посредника. После смены DNS обновление может занять время.";
 let relays: Relay[] = [];
@@ -1245,14 +1246,15 @@ function closeRelayModal(ok: boolean) {
   resolveRelayModal?.(ok);
   resolveRelayModal = null;
 }
-function askRelay(o: { title: string; text: string; ok: string; code?: string; fields?: boolean }): Promise<boolean> {
+function askRelay(o: { title: string; text: string; ok: string; code?: string; fields?: "target" | "ports" }): Promise<boolean> {
   if (activeModal) return Promise.resolve(false);
   $("relay-modal-title").textContent = o.title;
   $("relay-modal-text").textContent = o.text;
   $("relay-modal-code").textContent = o.code ?? "";
   $("relay-modal-ok").textContent = o.ok;
-  $("relay-modal-fields").classList.toggle("hidden", !o.fields);
-  openModal("relay-modal", o.fields ? "relay-new-ip" : "relay-modal-cancel");
+  $("relay-modal-fields").classList.toggle("hidden", o.fields !== "target");
+  $("relay-modal-ports").classList.toggle("hidden", o.fields !== "ports");
+  openModal("relay-modal", o.fields === "target" ? "relay-new-ip" : o.fields === "ports" ? "relay-new-ports" : "relay-modal-cancel");
   return new Promise((resolve) => { resolveRelayModal = resolve; });
 }
 
@@ -1313,6 +1315,12 @@ function renderRelays() {
     const reached = done?.ssh && done.installed;
     row("span", `Пересылка :${relay.listenPort} → ${relay.target}`, !reached ? "" : done.targetOk ? "✓ доступен" : "недоступен", done?.targetOk ? "ok" : "bad");
 
+    for (const port of relay.extra ?? []) {
+      const extra = done?.extra?.find((e) => e.port === port);
+      const ok = extra?.open && extra.targetOk;
+      row("span", `Дополнительный порт ${port}`, !extra ? "" : ok ? "✓ доступен" : !extra.open ? "закрыт на посреднике" : "зарубежный сервер не отвечает", ok ? "ok" : "warn");
+    }
+
     const problems: string[] = [];
     if (done?.error) problems.push(done.error);
     else if (done && !done.installed) problems.push("Пересылка на сервере не установлена. Укажите зарубежный адрес заново.");
@@ -1343,10 +1351,25 @@ function renderRelays() {
     button("Сменить зарубежный адрес", async () => {
       $<HTMLInputElement>("relay-new-ip").value = "";
       $<HTMLInputElement>("relay-new-port").value = relay.target.split(":").pop() ?? "443";
-      if (!await askRelay({ title: "Сменить зарубежный адрес", text: "Сначала адрес проверяется с посредника. Активные подключения прервутся.", ok: "Сменить", fields: true })) return;
+      if (!await askRelay({ title: "Сменить зарубежный адрес", text: "Сначала адрес проверяется с посредника. Активные подключения прервутся.", ok: "Сменить", fields: "target" })) return;
       const ip = relayValue("relay-new-ip");
       const port = Number(relayValue("relay-new-port"));
       await relayAction(relay.id, () => RetargetRelay(relay.id, ip, port));
+      if (!relayErrors.has(relay.id)) await checkRelay(relay.id);
+    });
+    button("Дополнительные порты", async () => {
+      $<HTMLInputElement>("relay-new-ports").value = (relay.extra ?? []).join(", ");
+      if (!await askRelay({
+        title: "Дополнительные порты",
+        text: "Пересылаются на те же порты зарубежного сервера. Обычно 2096 для подписок и 80 для продления сертификата: он отвечает только во время продления. Порт панели лучше не открывать.",
+        ok: "Сохранить",
+        fields: "ports",
+      })) return;
+      const ports = relayValue("relay-new-ports").split(/[\s,;]+/).filter(Boolean).map(Number);
+      await relayAction(relay.id, async () => {
+        if (!ports.every(Number.isInteger)) throw "Порты указываются числами через запятую";
+        await SetRelayPorts(relay.id, ports);
+      });
       if (!relayErrors.has(relay.id)) await checkRelay(relay.id);
     });
     button("Удалить", async () => {

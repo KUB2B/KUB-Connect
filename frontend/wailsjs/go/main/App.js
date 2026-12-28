@@ -122,6 +122,10 @@ export function SetAuto(arg1) {
   return window['go']['main']['App']['SetAuto'](arg1);
 }
 
+export function SetRelayPorts(arg1, arg2) {
+  return window['go']['main']['App']['SetRelayPorts'](arg1, arg2);
+}
+
 export function Traffic() {
   return window['go']['main']['App']['Traffic']();
 }

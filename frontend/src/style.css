@@ -441,4 +441,5 @@ body.is-loading .connection-card, body.is-loading .session-summary { opacity: .7
 .relay-hide { margin-top: 14px; }
 #relay-modal-code { margin: -8px 0 18px; padding: 10px; border-radius: 9px; color: var(--text); background: rgba(6,10,16,.58); font: .74rem/1.5 "SFMono-Regular", Consolas, monospace; overflow-wrap: anywhere; user-select: text; }
 #relay-modal-code:empty { display: none; }
+#relay-modal-ports { margin-bottom: 18px; text-align: left; }
 #relay-modal-fields { margin-bottom: 18px; display: grid; gap: 11px; text-align: left; }
