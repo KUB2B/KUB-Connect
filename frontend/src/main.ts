@@ -1,14 +1,17 @@
 import "./style.css";
 import {
+  AddRelay,
   AddServer,
   AutoStatus,
   ChangeTelegramPort,
   CheckHealth,
+  CheckRelay,
   CheckUpdate,
   Connect,
   CopyTelegramLink,
   Disconnect,
   DownloadAndInstall,
+  ForgetRelay,
   GetState,
   HideToTray,
   Logs,
@@ -17,8 +20,12 @@ import {
   Presets,
   QuitApp,
   RelaunchElevated,
+  RelayFingerprint,
+  Relays,
+  RemoveRelay,
   RemoveServer,
   RemoveSubscription,
+  RetargetRelay,
   SetActiveServer,
   SetAppMode,
   SetAuto,
@@ -1176,6 +1183,7 @@ let focusBeforeModal: HTMLElement | null = null;
 let elevateForConnect = false;
 
 function openModal(id: string, focusId: string) {
+  if (activeModal?.id === "relay-modal") closeRelayModal(false); // e.g. the tray asked for elevation
   if (activeModal && activeModal.id !== id) activeModal.classList.add("hidden");
   focusBeforeModal = document.activeElement as HTMLElement | null;
   activeModal = $(id);
@@ -1218,6 +1226,218 @@ async function closeElevation(revert: boolean) {
 const looksLikeIP = (value: string) =>
   /^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(value) ||
   (value.includes(":") && /^[0-9a-fA-F:]+(\/\d{1,3})?$/.test(value));
+
+// --- Relay servers: an administrator section opened by 7 quick clicks on the
+// version. Hidden, not protected: the app ships no addresses or keys.
+
+type Relay = { id: string; host: string; domain: string; listenPort: number; target: string };
+type RelayCheck = { ssh: boolean; installed: boolean; active: boolean; portOpen: boolean; targetOk: boolean; domainOk: boolean; domainIps: string[] | null; error: string };
+const RELAYS_KEY = "ui.relays";
+const DOMAIN_WARNING = "Домен пока не указывает на посредника. После смены DNS обновление может занять время.";
+let relays: Relay[] = [];
+const relayChecks = new Map<string, RelayCheck | "checking">();
+const relayErrors = new Map<string, string>(); // last failed action, until the next one
+const relayValue = (id: string) => $<HTMLInputElement>(id).value.trim();
+
+let resolveRelayModal: ((ok: boolean) => void) | null = null;
+function closeRelayModal(ok: boolean) {
+  hideModal("relay-modal");
+  resolveRelayModal?.(ok);
+  resolveRelayModal = null;
+}
+function askRelay(o: { title: string; text: string; ok: string; code?: string; fields?: boolean }): Promise<boolean> {
+  if (activeModal) return Promise.resolve(false);
+  $("relay-modal-title").textContent = o.title;
+  $("relay-modal-text").textContent = o.text;
+  $("relay-modal-code").textContent = o.code ?? "";
+  $("relay-modal-ok").textContent = o.ok;
+  $("relay-modal-fields").classList.toggle("hidden", !o.fields);
+  openModal("relay-modal", o.fields ? "relay-new-ip" : "relay-modal-cancel");
+  return new Promise((resolve) => { resolveRelayModal = resolve; });
+}
+
+async function loadRelays() {
+  try {
+    relays = (await Relays()) ?? [];
+  } catch (error) {
+    setError($("relay-error"), errorText(error), 0);
+  }
+  renderRelays();
+}
+
+async function checkRelay(id: string) {
+  if (relayChecks.get(id) === "checking") return;
+  relayChecks.set(id, "checking");
+  renderRelays();
+  try {
+    relayChecks.set(id, await CheckRelay(id) as RelayCheck);
+  } catch (error) {
+    relayChecks.delete(id);
+    relayErrors.set(id, errorText(error));
+  }
+  await loadRelays(); // the check may have read newer settings from the server
+}
+
+async function relayAction(id: string, action: () => Promise<void>) {
+  relayErrors.delete(id);
+  try {
+    await action();
+  } catch (error) {
+    relayErrors.set(id, errorText(error));
+  }
+  await loadRelays();
+}
+
+function renderRelays() {
+  $("relay-list").replaceChildren(...relays.map((relay) => {
+    const check = relayChecks.get(relay.id);
+    const done = check && check !== "checking" ? check : undefined;
+    const item = document.createElement("li");
+    item.className = "relay-item";
+    const row = (tag: "strong" | "span", left: string, right = "", cls = "") => {
+      const line = document.createElement("div");
+      const a = document.createElement(tag);
+      const b = document.createElement("span");
+      a.textContent = left;
+      b.textContent = right;
+      b.className = `relay-state ${cls}`;
+      line.append(a, b);
+      item.append(line);
+    };
+    const working = Boolean(done?.ssh && done.active && done.portOpen && done.targetOk);
+    row("strong", `Посредник: ${relay.host}`, check === "checking" ? "Проверяем…" : !done ? "" : working ? "● работает" : "● не работает", working ? "ok" : done ? "bad" : "");
+    if (relay.domain) {
+      const ips = done?.domainIps?.join(", ");
+      row("span", `Домен ${relay.domain}${ips ? ` → ${ips}` : ""}`, !done ? "" : done.domainOk ? "✓ совпадает" : ips ? "не совпадает" : "не найден", done?.domainOk ? "ok" : "warn");
+    }
+    const reached = done?.ssh && done.installed;
+    row("span", `Пересылка :${relay.listenPort} → ${relay.target}`, !reached ? "" : done.targetOk ? "✓ доступен" : "недоступен", done?.targetOk ? "ok" : "bad");
+
+    const problems: string[] = [];
+    if (done?.error) problems.push(done.error);
+    else if (done && !done.installed) problems.push("Пересылка на сервере не установлена. Укажите зарубежный адрес заново.");
+    else if (done && !done.active) problems.push("Служба kub-relay на сервере остановлена. Укажите зарубежный адрес заново, чтобы запустить её.");
+    else if (done && !done.portOpen) problems.push(`Пересылка установлена, но порт ${relay.listenPort} закрыт. Откройте его в файрволе сервера и в панели хостера`);
+    if (done && relay.domain && !done.domainOk) problems.push(DOMAIN_WARNING);
+    const failed = relayErrors.get(relay.id);
+    if (failed && failed !== done?.error) problems.push(failed);
+    for (const text of problems) {
+      const p = document.createElement("p");
+      p.textContent = text;
+      if (text === DOMAIN_WARNING) p.className = "warn";
+      item.append(p);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "relay-actions";
+    const button = (text: string, run: () => Promise<void>, danger = false) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `button button-small${danger ? " button-danger-ghost" : ""}`;
+      b.textContent = text;
+      b.disabled = check === "checking";
+      b.addEventListener("click", () => void withBusy(b, run));
+      actions.append(b);
+    };
+    button("Проверить", async () => { relayErrors.delete(relay.id); await checkRelay(relay.id); });
+    button("Сменить зарубежный адрес", async () => {
+      $<HTMLInputElement>("relay-new-ip").value = "";
+      $<HTMLInputElement>("relay-new-port").value = relay.target.split(":").pop() ?? "443";
+      if (!await askRelay({ title: "Сменить зарубежный адрес", text: "Сначала адрес проверяется с посредника. Активные подключения прервутся.", ok: "Сменить", fields: true })) return;
+      const ip = relayValue("relay-new-ip");
+      const port = Number(relayValue("relay-new-port"));
+      await relayAction(relay.id, () => RetargetRelay(relay.id, ip, port));
+      if (!relayErrors.has(relay.id)) await checkRelay(relay.id);
+    });
+    button("Удалить", async () => {
+      if (!await askRelay({ title: "Удалить посредника?", text: "Пользователи, подключённые через этого посредника, потеряют VPN.", ok: "Удалить" })) return;
+      await relayAction(relay.id, () => RemoveRelay(relay.id));
+    }, true);
+    if ((done && !done.ssh) || failed) {
+      button("Забыть", async () => {
+        if (!await askRelay({ title: "Забыть посредника?", text: "Запись удалится только в приложении. Пересылка и ключ на сервере останутся.", ok: "Забыть" })) return;
+        await relayAction(relay.id, () => ForgetRelay(relay.id));
+      }, true);
+    }
+    item.append(actions);
+    return item;
+  }));
+}
+
+async function addRelay() {
+  const error = $("relay-error");
+  setError(error, "");
+  const password = $<HTMLInputElement>("relay-password");
+  const host = relayValue("relay-host");
+  const sshPort = Number(relayValue("relay-ssh-port"));
+  try {
+    const fingerprint = await RelayFingerprint(host, sshPort);
+    if (!await askRelay({
+      title: "Проверьте сервер",
+      text: "Сверьте отпечаток с консолью хостера. Если он не совпадает, не продолжайте.",
+      code: fingerprint,
+      ok: "Совпадает, установить",
+    })) return;
+    const request = {
+      host, sshPort, fingerprint,
+      user: relayValue("relay-user"),
+      password: password.value,
+      domain: relayValue("relay-domain"),
+      listenPort: Number(relayValue("relay-listen")),
+      targetIp: relayValue("relay-target"),
+      targetPort: Number(relayValue("relay-target-port")),
+    };
+    password.value = "";
+    const known = new Set(relays.map((relay) => relay.id));
+    try {
+      await AddRelay(request);
+    } finally {
+      await loadRelays();
+    }
+    for (const id of ["relay-host", "relay-target", "relay-domain"]) $<HTMLInputElement>(id).value = "";
+    for (const relay of relays) if (!known.has(relay.id)) void checkRelay(relay.id);
+  } catch (failure) {
+    setError(error, errorText(failure), 0);
+  }
+}
+
+function wireRelays() {
+  const section = $<HTMLDetailsElement>("section-relays");
+  section.classList.toggle("hidden", localStorage.getItem(RELAYS_KEY) !== "1");
+  let clicks = 0;
+  let last = 0;
+  $("app-version").addEventListener("click", () => {
+    const now = Date.now();
+    clicks = now - last <= 1000 ? clicks + 1 : 1;
+    last = now;
+    if (clicks < 7) return;
+    clicks = 0;
+    localStorage.setItem(RELAYS_KEY, "1");
+    section.classList.remove("hidden");
+    setTab("settings");
+    section.open = true;
+    section.scrollIntoView({ block: "start" });
+  });
+  section.addEventListener("toggle", async () => {
+    if (!section.open) return;
+    await loadRelays();
+    for (const relay of relays) void checkRelay(relay.id);
+  });
+  $("relay-hide").addEventListener("click", () => {
+    localStorage.removeItem(RELAYS_KEY);
+    section.open = false;
+    section.classList.add("hidden");
+  });
+  $("relay-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    void withBusy($<HTMLButtonElement>("relay-add"), addRelay);
+  });
+  $("relay-modal-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    closeRelayModal(true);
+  });
+  $("relay-modal-cancel").addEventListener("click", () => closeRelayModal(false));
+}
 
 function wire() {
   const advancedToggle = $<HTMLInputElement>("advanced-toggle");
@@ -1577,6 +1797,7 @@ function wire() {
     overlay.addEventListener("mousedown", (event) => {
       if (event.target !== overlay) return;
       if (overlay.id === "close-modal") hideModal("close-modal");
+      else if (overlay.id === "relay-modal") closeRelayModal(false);
       else void closeElevation(!elevateForConnect);
     });
   });
@@ -1585,6 +1806,7 @@ function wire() {
     if (event.key === "Escape") {
       event.preventDefault();
       if (activeModal.id === "elevate-modal") void closeElevation(!elevateForConnect);
+      else if (activeModal.id === "relay-modal") closeRelayModal(false);
       else hideModal(activeModal.id);
       return;
     }
@@ -1601,6 +1823,8 @@ function wire() {
       first.focus();
     }
   });
+
+  wireRelays();
 
   EventsOn("state", (state: State) => {
     stateEventVersion++;

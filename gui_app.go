@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -25,6 +26,7 @@ import (
 	"github.com/zki/vless-client/internal/netcfg"
 	"github.com/zki/vless-client/internal/netping"
 	"github.com/zki/vless-client/internal/privilege"
+	"github.com/zki/vless-client/internal/relay"
 	"github.com/zki/vless-client/internal/store"
 	"github.com/zki/vless-client/internal/sysproxy"
 	"github.com/zki/vless-client/internal/tun"
@@ -61,6 +63,7 @@ type App struct {
 	svc          *app.Service
 	initErr      string
 	statePath    string
+	relays       *relay.Manager
 	stateReady   chan struct{} // closed once persisted state has been loaded (or failed)
 	startupReady chan struct{} // closed once geo assets and startup actions are ready
 	trayStop     func()        // tears down the tray on shutdown
@@ -133,6 +136,7 @@ func (a *App) startup(ctx context.Context) {
 		statePath, otherAccount = p, true
 	}
 	a.statePath = statePath
+	a.relays = relay.NewManager(filepath.Join(filepath.Dir(statePath), "relays.json"))
 	logDir := filepath.Dir(statePath)
 	_ = os.MkdirAll(logDir, 0o755)
 
@@ -638,6 +642,80 @@ func (a *App) CopyTelegramLink() error {
 	}
 	return wruntime.ClipboardSetText(a.ctx, svc.TelegramLink())
 }
+
+// The methods below back the administrator's relay section; see internal/relay.
+
+func (a *App) relayManager() (*relay.Manager, error) {
+	<-a.stateReady // set during startup
+	if a.relays == nil {
+		return nil, errors.New("Приложение ещё не готово")
+	}
+	return a.relays, nil
+}
+
+// Relays lists the saved relay servers.
+func (a *App) Relays() ([]relay.View, error) {
+	m, err := a.relayManager()
+	if err != nil {
+		return nil, err
+	}
+	return m.List()
+}
+
+// RelayFingerprint returns the SSH host key fingerprint for the user to confirm.
+func (a *App) RelayFingerprint(host string, port int) (string, error) {
+	m, err := a.relayManager()
+	if err != nil {
+		return "", err
+	}
+	return m.Fingerprint(a.ctx, host, port)
+}
+
+// AddRelay installs a relay on a server whose fingerprint was confirmed.
+func (a *App) AddRelay(r relay.AddRequest) error {
+	m, err := a.relayManager()
+	if err != nil {
+		return err
+	}
+	return m.Add(a.ctx, r)
+}
+
+// CheckRelay tests each link of the chain.
+func (a *App) CheckRelay(id string) relay.CheckResult {
+	m, err := a.relayManager()
+	if err != nil {
+		return relay.CheckResult{Error: err.Error()}
+	}
+	return m.Check(a.ctx, id)
+}
+
+// RetargetRelay points the relay at another VPN server.
+func (a *App) RetargetRelay(id, ip string, port int) error {
+	m, err := a.relayManager()
+	if err != nil {
+		return err
+	}
+	return m.Retarget(a.ctx, id, ip, port)
+}
+
+// RemoveRelay removes the relay from the server and from the app.
+func (a *App) RemoveRelay(id string) error {
+	m, err := a.relayManager()
+	if err != nil {
+		return err
+	}
+	return m.Remove(a.ctx, id)
+}
+
+// ForgetRelay removes the relay from the app only.
+func (a *App) ForgetRelay(id string) error {
+	m, err := a.relayManager()
+	if err != nil {
+		return err
+	}
+	return m.Forget(id)
+}
+
 func (a *App) Logs() []string {
 	svc, err := a.service()
 	if err != nil {

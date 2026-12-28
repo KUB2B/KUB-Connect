@@ -340,3 +340,82 @@ export namespace main {
 
 }
 
+export namespace relay {
+	
+	export class AddRequest {
+	    host: string;
+	    sshPort: number;
+	    user: string;
+	    password: string;
+	    fingerprint: string;
+	    domain: string;
+	    listenPort: number;
+	    targetIp: string;
+	    targetPort: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AddRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.host = source["host"];
+	        this.sshPort = source["sshPort"];
+	        this.user = source["user"];
+	        this.password = source["password"];
+	        this.fingerprint = source["fingerprint"];
+	        this.domain = source["domain"];
+	        this.listenPort = source["listenPort"];
+	        this.targetIp = source["targetIp"];
+	        this.targetPort = source["targetPort"];
+	    }
+	}
+	export class CheckResult {
+	    ssh: boolean;
+	    installed: boolean;
+	    active: boolean;
+	    portOpen: boolean;
+	    targetOk: boolean;
+	    domainOk: boolean;
+	    domainIps: string[];
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CheckResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ssh = source["ssh"];
+	        this.installed = source["installed"];
+	        this.active = source["active"];
+	        this.portOpen = source["portOpen"];
+	        this.targetOk = source["targetOk"];
+	        this.domainOk = source["domainOk"];
+	        this.domainIps = source["domainIps"];
+	        this.error = source["error"];
+	    }
+	}
+	export class View {
+	    id: string;
+	    host: string;
+	    domain: string;
+	    listenPort: number;
+	    target: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new View(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.host = source["host"];
+	        this.domain = source["domain"];
+	        this.listenPort = source["listenPort"];
+	        this.target = source["target"];
+	    }
+	}
+
+}
+

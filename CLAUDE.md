@@ -84,6 +84,8 @@ cd frontend && npm run dev     # vite dev server
 - **`internal/vless`** — парсер ссылок `vless://` (транспорты tcp/ws/grpc/xhttp; Vision-flow только на tcp — на остальных xrayconf его отбрасывает) и `hysteria2://`/`hy2://` (`ParseLink`); `ServerConfig` — общий тип сервера для обоих протоколов.
 - **`internal/tgproxy`** — локальный MTProto-прокси для режима «Telegram без VPN»
   (WebSocket к `kwsN.web.telegram.org`), без зависимостей от xray и GUI.
+- **`internal/relay`** — установка TCP-посредника перед VPN-сервером по SSH (скрытый раздел
+  администратора), своё хранилище `relays.json`, без зависимостей от `internal/app`.
 - **`internal/subscription`** — скачивание и разбор URL подписки (base64-список ссылок + заголовки).
 - **`internal/store`** — персистентное состояние (`~/.../state.json`):
   серверы, настройки, флаг `PendingConnect` (см. ниже про elevation).
@@ -123,5 +125,6 @@ cd frontend && npm run dev     # vite dev server
 - [Проверка интернета, скорость, трафик](docs/features/health-and-stats.md) — probe-inbound, health check, stats-счётчики xray
 - [Авто-балансер](docs/features/auto-balancer.md) — режим «Авто» подписки: observatory + leastPing, ActiveAuto, живой статус
 - [Telegram без VPN](docs/features/telegram-mode.md) — запасной режим: MTProto-прокси через WebSocket, порт/секрет, работа поверх VPN
+- [Серверы-посредники](docs/features/relay-servers.md) — скрытый раздел: пересылка на заблокированный VPN-сервер, SSH, ключи
 
 См. также `README.md`, `docs/INSTALL.md`, `docs/USER-GUIDE.md`, `CHANGELOG.md`.

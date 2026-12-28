@@ -237,6 +237,26 @@
               </select></span></label>
             </div>
           </details>
+
+          <details id="section-relays" class="settings-card hidden">
+            <summary><span><strong>Серверы-посредники</strong><small>Пересылка трафика на зарубежный VPN-сервер</small></span><span class="summary-chevron" aria-hidden="true"></span></summary>
+            <div class="card-content">
+              <ul id="relay-list" class="relay-list" aria-label="Серверы-посредники"></ul>
+              <form id="relay-form" class="relay-form">
+                <label class="field-stack wide"><span class="field-label">IP или домен посредника</span><input id="relay-host" type="text" value="" autocomplete="off" spellcheck="false" placeholder="203.0.113.10" /></label>
+                <label class="field-stack"><span class="field-label">Логин SSH</span><input id="relay-user" type="text" value="root" autocomplete="off" spellcheck="false" /></label>
+                <label class="field-stack"><span class="field-label">Порт SSH</span><input id="relay-ssh-port" type="text" value="22" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="5" /></label>
+                <label class="field-stack wide"><span class="field-label">Пароль SSH (не сохраняется)</span><input id="relay-password" type="password" value="" autocomplete="off" spellcheck="false" /></label>
+                <label class="field-stack"><span class="field-label">Зарубежный IP</span><input id="relay-target" type="text" value="" autocomplete="off" spellcheck="false" placeholder="198.51.100.7" /></label>
+                <label class="field-stack"><span class="field-label">Порт зарубежного сервера</span><input id="relay-target-port" type="text" value="443" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="5" /></label>
+                <label class="field-stack"><span class="field-label">Домен из ссылок (необязательно)</span><input id="relay-domain" type="text" value="" autocomplete="off" spellcheck="false" placeholder="vpn.example.ru" /></label>
+                <label class="field-stack"><span class="field-label">Порт посредника</span><input id="relay-listen" type="text" value="443" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="5" /></label>
+                <button id="relay-add" class="button button-accent" type="submit">Продолжить</button>
+              </form>
+              <p id="relay-error" class="field-error" role="alert" aria-live="assertive"></p>
+              <button id="relay-hide" class="button button-small relay-hide" type="button">Скрыть раздел</button>
+            </div>
+          </details>
         </section>
 
         <section id="tab-logs" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-button-logs" tabindex="0">
@@ -279,6 +299,22 @@
           <button id="elevate-cancel" class="button" type="button">Остаться в Proxy</button>
         </div>
       </div>
+    </div>
+
+    <div id="relay-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="relay-modal-title" aria-describedby="relay-modal-text">
+      <form id="relay-modal-form" class="modal" tabindex="-1">
+        <h2 id="relay-modal-title"></h2>
+        <p id="relay-modal-text"></p>
+        <div id="relay-modal-code"></div>
+        <div id="relay-modal-fields">
+          <label class="field-stack"><span class="field-label">Новый зарубежный IP</span><input id="relay-new-ip" type="text" autocomplete="off" spellcheck="false" /></label>
+          <label class="field-stack"><span class="field-label">Порт</span><input id="relay-new-port" type="text" inputmode="numeric" maxlength="5" autocomplete="off" /></label>
+        </div>
+        <div class="modal-actions">
+          <button id="relay-modal-ok" class="button button-accent" type="submit"></button>
+          <button id="relay-modal-cancel" class="button" type="button">Отмена</button>
+        </div>
+      </form>
     </div>
 
     <script type="module" src="/src/main.ts"></script>
